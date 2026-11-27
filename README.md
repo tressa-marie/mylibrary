@@ -31,7 +31,7 @@ http://localhost:5080/api/health to see an HTTP 200 JSON response:
 Start Angular in a second terminal:
 
 ```sh
-cd frontend
+cd web
 npm ci
 npm start
 ```
@@ -56,7 +56,7 @@ This local setup uses HTTP and does not require a trusted HTTPS certificate.
 ## How the connection works
 
 The Library page calls `/api/library/books`. The Angular development server forwards `/api/**` requests to
-`http://localhost:5080` using `frontend/proxy.conf.json`. Browser requests stay on
+`http://localhost:5080` using `web/proxy.conf.json`. Browser requests stay on
 the frontend origin, so no CORS policy is needed for this development setup.
 
 The API uses ASP.NET Core health checks and returns a JSON status. This is a basic
@@ -72,7 +72,7 @@ Build both projects and run the frontend tests:
 
 ```sh
 dotnet build backend/MyLibrary.Api
-cd frontend
+cd web
 npm run build
 npm test -- --watch=false
 ```
@@ -94,12 +94,13 @@ display **Could not load your library**. Restart the API and click **Try again**
 ## Layout
 
 ```text
-backend/MyLibrary.Api/        ASP.NET Core 10 minimal Web API
-frontend/src/app/            Angular 21 shell and routes
-frontend/src/app/core/       HTTP health service
-frontend/src/app/owned-books/ Library table, Add Book form, service, and tests
-frontend/proxy.conf.json     Local API proxy
-scripts/smoke-test.mjs       Live frontend/API smoke check
+backend/MyLibrary.Api/       ASP.NET Core 10 minimal Web API
+web/src/app/                Angular 21 shell and routes
+web/src/app/core/           HTTP health service
+web/src/app/owned-books/    Library table, Add Book form, service, and tests
+web/proxy.conf.json         Local API proxy
+mobile/                    Placeholder for the mobile application
+scripts/smoke-test.mjs      Live web/API smoke check
 ```
 
 ## Troubleshooting
@@ -107,10 +108,10 @@ scripts/smoke-test.mjs       Live frontend/API smoke check
 - If the UI cannot connect, confirm the API is running and its health URL works.
 - If port 5080 is occupied, change `applicationUrl` in
   `backend/MyLibrary.Api/Properties/launchSettings.json` and the target in
-  `frontend/proxy.conf.json` together, then restart both servers.
+  `web/proxy.conf.json` together, then restart both servers.
 - If port 4200 is occupied, use `npm start -- --port 4201`. The smoke check accepts
   `FRONTEND_URL` and `API_URL` environment variables when using different ports.
-- After pulling dependency changes, rerun `npm ci` in `frontend`.
+- After pulling dependency changes, rerun `npm ci` in `web`.
 - If npm 10 fails with an `edgesOut` resolver error, use npm 11. You can run
   `npx --yes npm@11.21.0 ci` without changing your globally installed npm.
 
@@ -157,7 +158,7 @@ node scripts/book-api-test.mjs
 ```
 
 These checks do not require credentials or make external requests. Frontend tests
-(`npm test -- --watch=false` in `frontend`) cover search, details, loading, empty
+(`npm test -- --watch=false` in `web`) cover search, details, loading, empty
 results, failures/retry, stale requests, and metadata/cover fallbacks. To verify
 live provider access, configure your API key and search for a known title, author,
 and ISBN; confirm the browser Network panel contains only same-origin API/image

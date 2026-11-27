@@ -1,4 +1,4 @@
-# My Library frontend
+# My Library web app
 
 See the [root README](../README.md) for prerequisites, API startup, proxy configuration,
 and verification instructions.
