@@ -3,6 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { vi } from 'vitest';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 import { Book } from '../../../search/services/book.service';
 import { AddBook } from './add-book';
 
@@ -44,7 +48,6 @@ describe('Add book', () => {
         title: 'The Starless Sea',
         author: 'Erin Morgenstern',
         isbn: '9781784702861',
-        format: 'Book (binding unspecified)',
         'publication-year': '2020',
         publisher: 'Vintage',
         'page-count': '498',
@@ -52,7 +55,9 @@ describe('Add book', () => {
       for (const [id, value] of Object.entries(expectedFields)) {
         expect(element.querySelector<HTMLInputElement>(`input#${id}`)?.value).toBe(value);
       }
+      expect(element.querySelector<HTMLSelectElement>('#format')!.value).toBe('');
       element.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      http.expectOne((request) => request.url === '/api/library/books/duplicates').flush([]);
       const save = http.expectOne('/api/library/books');
       expect(save.request.method).toBe('POST');
       expect(navigate).not.toHaveBeenCalled();
@@ -61,7 +66,7 @@ describe('Add book', () => {
         title: book.title,
         author: 'Erin Morgenstern',
         isbn: '9781784702861',
-        format: book.format,
+        format: null,
         publicationYear: book.publicationYear,
         publisher: book.publisher,
         pageCount: book.pageCount,
@@ -74,7 +79,7 @@ describe('Add book', () => {
       });
       await fixture.whenStable();
       expect(element.textContent).toContain('The Starless Sea was added to your library.');
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/']);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/search']);
       http.verify();
     } finally {
       fixture.destroy();
@@ -121,10 +126,207 @@ describe('Add book saving', () => {
     await fixture.whenStable();
   }
 
-  function submit() {
+  function submit(noDuplicates = true) {
     const button: HTMLButtonElement = fixture.nativeElement.querySelector('button[type="submit"]');
     button.click();
+    if (noDuplicates) {
+      for (const check of http.match(
+        (request) => request.url === '/api/library/books/duplicates',
+      )) {
+        check.flush([]);
+      }
+    }
   }
+
+  const existingBook = {
+    id: 'existing-id',
+    title: 'Existing title',
+    author: 'Saved Author',
+    isbn: '9781784702861',
+    format: 'Paperback',
+    isRead: true,
+    rating: 4.5,
+    genres: ['Fantasy'],
+    shelfLocation: 'Favorites (Study)',
+    purchaseLocation: 'Book Loft',
+    publisher: 'Saved publisher',
+    publicationYear: 2020,
+  };
+  const duplicateCheck = () =>
+    http.expectOne((request) => request.url === '/api/library/books/duplicates');
+  const dialog = () => document.querySelector<HTMLElement>('app-duplicate-book-dialog')!;
+  function dialogButton(label: string) {
+    return Array.from(dialog().querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.trim() === label,
+    )!;
+  }
+
+  it('shows existing book details for duplicates and cancels without losing form entries', async () => {
+    await enterTitle('  EXISTING TITLE  ');
+    const isbn: HTMLInputElement = fixture.nativeElement.querySelector('#isbn');
+    isbn.value = '978-1784702861';
+    isbn.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    submit(false);
+    submit(false);
+    const check = duplicateCheck();
+    expect(check.request.method).toBe('GET');
+    expect(check.request.params.get('title')).toBe('EXISTING TITLE');
+    expect(check.request.params.get('isbn')).toBe('9781784702861');
+    http.expectNone((request) => request.method === 'POST');
+    check.flush([
+      existingBook,
+      { ...existingBook, id: 'second-copy', title: 'Another matching copy' },
+    ]);
+    await fixture.whenStable();
+    expect(dialog().textContent).toContain('Are you sure?');
+    expect(dialog().querySelectorAll('.existing-book').length).toBe(2);
+    for (const text of [
+      'Existing title',
+      'Saved Author',
+      '9781784702861',
+      'Paperback',
+      '4.5',
+      'Favorites (Study)',
+      'Fantasy',
+      'Book Loft',
+    ]) {
+      expect(dialog().textContent).toContain(text);
+    }
+    http.expectNone((request) => request.method === 'POST');
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    dialogButton('Cancel').click();
+    await closed;
+    await fixture.whenStable();
+    expect(dialog()).toBeNull();
+    expect(fixture.componentInstance.book.title).toBe('  EXISTING TITLE  ');
+    expect(fixture.componentInstance.book.isbn).toBe('978-1784702861');
+    expect(fixture.componentInstance.saving()).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
+    http.expectNone((request) => request.method === 'POST');
+  });
+
+  it('creates exactly one additional copy only after Add anyway is chosen', async () => {
+    await enterTitle('Existing title');
+    submit(false);
+    duplicateCheck().flush([existingBook]);
+    await fixture.whenStable();
+    http.expectNone((request) => request.method === 'POST');
+    const addAnyway = dialogButton('Add anyway');
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    addAnyway.click();
+    addAnyway.click();
+    await closed;
+    await fixture.whenStable();
+    const request = http.expectOne('/api/library/books');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.title).toBe('Existing title');
+    expect(router.navigate).not.toHaveBeenCalled();
+    request.flush({ ...request.request.body, id: 'new-copy-id' });
+    await fixture.whenStable();
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/search']);
+    expect(dialog()).toBeNull();
+  });
+
+  it('does not create a book when duplicate checking fails and allows retry', async () => {
+    await enterTitle('Check failure');
+    submit(false);
+    duplicateCheck().flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    http.expectNone((request) => request.method === 'POST');
+    expect(fixture.componentInstance.book.title).toBe('Check failure');
+    expect(fixture.componentInstance.saving()).toBe(false);
+    expect(fixture.componentInstance.errorMessage()).toContain('could not be saved');
+    submit();
+    const request = http.expectOne('/api/library/books');
+    request.flush({ ...request.request.body, id: 'saved-id' });
+    await fixture.whenStable();
+  });
+
+  async function selectValue(id: string, value: string) {
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector(`#${id}`);
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  }
+
+  for (const format of ['Paperback', 'Hardcover']) {
+    it(`starts with no format and saves the selected ${format}`, async () => {
+      await enterTitle('Format selection');
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector('#format');
+      expect(select.value).toBe('');
+      expect(
+        Array.from(select.options)
+          .filter((option) => !option.disabled)
+          .map((option) => option.value),
+      ).toEqual(['Paperback', 'Hardcover']);
+      await selectValue('format', format);
+      submit();
+      const request = http.expectOne('/api/library/books');
+      expect(request.request.body.format).toBe(format);
+      request.flush({ ...request.request.body, id: 'saved-id' });
+      await fixture.whenStable();
+    });
+  }
+
+  it('offers the purchase locations and saves a selected shop instead of a previous custom value', async () => {
+    await enterTitle('Purchase selection');
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#purchase-location');
+    expect(
+      Array.from(select.options)
+        .filter((option) => !option.disabled)
+        .map((option) => option.value),
+    ).toEqual(['Book of the Month', 'Book Loft', 'Blue Couch', 'Half Priced Books', 'Other']);
+    expect(fixture.nativeElement.querySelector('#custom-purchase-location')).toBeNull();
+    await selectValue('purchase-location', 'Other');
+    const custom: HTMLInputElement = fixture.nativeElement.querySelector(
+      '#custom-purchase-location',
+    );
+    custom.value = 'A custom bookstore';
+    custom.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    await selectValue('purchase-location', 'Book Loft');
+    expect(fixture.nativeElement.querySelector('#custom-purchase-location')).toBeNull();
+    submit();
+    const request = http.expectOne('/api/library/books');
+    expect(request.request.body.purchaseLocation).toBe('Book Loft');
+    request.flush({ ...request.request.body, id: 'saved-id' });
+    await fixture.whenStable();
+  });
+
+  it('requires a custom location for Other and saves its text, retaining it after a failed save', async () => {
+    await enterTitle('Custom purchase');
+    await selectValue('purchase-location', 'Other');
+    submit();
+    await fixture.whenStable();
+    http.expectNone('/api/library/books');
+    const custom: HTMLInputElement = fixture.nativeElement.querySelector(
+      '#custom-purchase-location',
+    );
+    custom.value = '   ';
+    custom.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    submit();
+    await fixture.whenStable();
+    http.expectNone('/api/library/books');
+    custom.value = '  Neighborhood Bookshop  ';
+    custom.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    submit();
+    const request = http.expectOne('/api/library/books');
+    expect(request.request.body.purchaseLocation).toBe('Neighborhood Bookshop');
+    request.flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    expect(custom.value).toBe('  Neighborhood Bookshop  ');
+    expect(fixture.componentInstance.purchaseLocationChoice).toBe('Other');
+    submit();
+    const retry = http.expectOne('/api/library/books');
+    expect(retry.request.body.purchaseLocation).toBe('Neighborhood Bookshop');
+    retry.flush({ ...retry.request.body, id: 'saved-id' });
+    await fixture.whenStable();
+    expect(fixture.componentInstance.purchaseLocationChoice).toBe('');
+    expect(fixture.nativeElement.querySelector('#custom-purchase-location')).toBeNull();
+  });
 
   for (const scenario of [
     { clicks: ['is-read'], read: true, dnf: false },
@@ -157,50 +359,71 @@ describe('Add book saving', () => {
     });
   }
 
-  async function enterGenre(value: string) {
-    const input: HTMLInputElement = fixture.nativeElement.querySelector('#genre');
-    input.value = value;
-    input.dispatchEvent(new Event('input'));
-    const enter = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      code: 'Enter',
-      keyCode: 13,
-      bubbles: true,
-      cancelable: true,
-    });
-    input.dispatchEvent(enter);
-    expect(enter.defaultPrevented).toBe(true);
-    await fixture.whenStable();
+  async function genreSelect() {
+    return TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: '#genre' }),
+    );
   }
 
-  it('adds genre pills with Enter, ignores blanks and duplicates, and removes individual tags', async () => {
+  async function selectGenres(...genres: string[]) {
+    const select = await genreSelect();
+    await select.open();
+    for (const genre of genres) await select.clickOptions({ text: genre });
+    await select.close();
+  }
+
+  it('offers the colored genre list plus Paranormal in alphabetical order and toggles multiple selections', async () => {
     await enterTitle('My Book');
-    await enterGenre(' Fantasy ');
-    await enterGenre('Adventure');
-    await enterGenre('fantasy');
-    await enterGenre('   ');
-    expect(fixture.componentInstance.book.genres).toEqual(['Fantasy', 'Adventure']);
-    expect(fixture.nativeElement.querySelectorAll('mat-chip-row').length).toBe(2);
+    const select = await genreSelect();
+    expect(await select.isMultiple()).toBe(true);
+    await select.open();
+    const options = await select.getOptions();
+    expect(await Promise.all(options.map((option) => option.getText()))).toEqual([
+      'Fantasy',
+      'Historical',
+      'Horror',
+      'LGBT',
+      'Literary',
+      'Magical Realism',
+      'Mystery',
+      'Non-fiction',
+      'Paranormal',
+      'Poetry',
+      'Romance',
+      'Science Fiction',
+      'Thriller',
+      'Young Adult',
+    ]);
+    await select.clickOptions({ text: 'Fantasy' });
+    await select.clickOptions({ text: 'Paranormal' });
+    await select.close();
+    expect(fixture.componentInstance.book.genres).toEqual(['Fantasy', 'Paranormal']);
+    expect(fixture.nativeElement.querySelectorAll('.selected-genres .genre-pill').length).toBe(2);
+    const paranormal: HTMLElement = fixture.nativeElement.querySelector(
+      '.selected-genres .genre-pill:last-child',
+    );
+    expect(paranormal.style.getPropertyValue('--genre-background')).toBe('#3949ab');
+    await selectGenres('Fantasy');
+    expect(fixture.componentInstance.book.genres).toEqual(['Paranormal']);
     http.expectNone('/api/library/books');
-    fixture.nativeElement.querySelector('button[aria-label="Remove Fantasy"]').click();
-    await fixture.whenStable();
-    expect(fixture.componentInstance.book.genres).toEqual(['Adventure']);
-    expect(fixture.nativeElement.querySelector('#genre').value).toBe('');
   });
 
-  it('includes a pending genre when saving without pressing Enter', async () => {
+  it('saves multiple selected genres and retains them after a failed save', async () => {
     await enterTitle('My Book');
-    const genre: HTMLInputElement = fixture.nativeElement.querySelector('#genre');
-    genre.value = ' History ';
-    genre.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
+    await selectGenres('Romance', 'Paranormal');
     submit();
     const request = http.expectOne('/api/library/books');
-    expect(request.request.body.genres).toEqual(['History']);
-    request.flush({ ...request.request.body, id: 'saved-id' });
+    expect(request.request.body.genres).toEqual(['Paranormal', 'Romance']);
+    request.flush({}, { status: 503, statusText: 'Unavailable' });
     await fixture.whenStable();
+    expect(fixture.componentInstance.book.genres).toEqual(['Paranormal', 'Romance']);
+    submit();
+    const retry = http.expectOne('/api/library/books');
+    expect(retry.request.body.genres).toEqual(['Paranormal', 'Romance']);
+    retry.flush({ ...retry.request.body, id: 'saved-id' });
+    await fixture.whenStable();
+    expect(fixture.componentInstance.book.genres).toEqual([]);
   });
-
   it('rejects whitespace titles without sending a save request', async () => {
     await enterTitle('   ');
     submit();
@@ -214,15 +437,15 @@ describe('Add book saving', () => {
 
   it('saves metadata once, clears an unread rating, and navigates only after success', async () => {
     await enterTitle('  My Book  ');
-    fixture.componentInstance.book.author = 'An Author';
-    fixture.componentInstance.book.authorGender = 'unknown';
-    const genre: HTMLInputElement = fixture.nativeElement.querySelector('#genre');
-    genre.value = ' Fantasy ';
-    genre.dispatchEvent(new Event('input'));
-    genre.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }),
-    );
+    const author: HTMLInputElement = fixture.nativeElement.querySelector('#author');
+    author.value = 'An Author';
+    author.dispatchEvent(new Event('input'));
     await fixture.whenStable();
+    const authorGender = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: 'mat-select[name="authorGender"]' }),
+    );
+    await authorGender.clickOptions({ text: 'Unknown' });
+    await selectGenres('Fantasy');
     const shelf: HTMLSelectElement = fixture.nativeElement.querySelector('#shelf-location');
     expect(Array.from(shelf.options, (option) => option.textContent?.trim())).toEqual([
       'No shelf',
@@ -264,7 +487,7 @@ describe('Add book saving', () => {
     expect(fixture.nativeElement.querySelector('#title').value).toBe('');
     expect(fixture.componentInstance.bookId).toBeNull();
     expect(fixture.componentInstance.saving()).toBe(false);
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/']);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/search']);
     await enterTitle('Second Book');
     submit();
     const second = http.expectOne('/api/library/books');
@@ -307,7 +530,7 @@ describe('Add book saving', () => {
     retry.flush({ ...retry.request.body, id: 'saved-id', createdAtUtc: '2026-10-10T12:00:00Z' });
     await fixture.whenStable();
     expect(fixture.componentInstance.successMessage()).toContain('added to your library');
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/']);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/search']);
   });
 
   it('keeps entries and enables retry when the library service is unreachable', async () => {
@@ -332,7 +555,7 @@ describe('Add book saving', () => {
     });
     await fixture.whenStable();
     expect(fixture.componentInstance.successMessage()).toContain('added to your library');
-    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/']);
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/search']);
   });
 });
 

@@ -118,26 +118,28 @@
     <div class="form-line-group">
       <mat-form-field appearance="outline">
         <mat-label>Genres</mat-label>
-        <mat-chip-grid #genreGrid aria-label="Book genres" [disabled]="loading() || saving()">
-          @for (genre of book.genres; track genre) {
-            <mat-chip-row [appGenreColor]="genre" (removed)="removeGenre(genre)">
-              {{ genre }}
-              <button matChipRemove type="button" [attr.aria-label]="'Remove ' + genre">×</button>
-            </mat-chip-row>
+        <mat-select
+          id="genre"
+          name="genres"
+          multiple
+          [(ngModel)]="book.genres"
+          [compareWith]="compareGenres"
+          [disabled]="loading() || saving()"
+        >
+          <mat-select-trigger>
+            <span class="selected-genres">
+              @for (genre of book.genres; track genre) {
+                <span class="genre-pill" [appGenreColor]="genre">{{ genre }}</span>
+              }
+            </span>
+          </mat-select-trigger>
+          @for (genre of genreOptions; track genre) {
+            <mat-option [value]="genre">
+              <span class="genre-pill" [appGenreColor]="genre">{{ genre }}</span>
+            </mat-option>
           }
-          <input
-            id="genre"
-            type="text"
-            maxlength="100"
-            [matChipInputFor]="genreGrid"
-            [matChipInputSeparatorKeyCodes]="[13]"
-            (matChipInputTokenEnd)="addGenre($event)"
-            (keydown.enter)="$event.preventDefault()"
-            [(ngModel)]="genreDraft"
-            [ngModelOptions]="{ standalone: true }"
-          />
-        </mat-chip-grid>
-        <mat-hint>Press Enter to add each genre.</mat-hint>
+        </mat-select>
+        <mat-hint>Select all genres that apply.</mat-hint>
       </mat-form-field>
       <mat-form-field appearance="outline">
         <mat-label>Shelf location</mat-label>
@@ -173,33 +175,52 @@
         }
       }
     }
-    @if (genreError()) {
-      <p role="alert">{{ genreError() }}</p>
-    }
     <div class="form-line-group">
       <mat-form-field appearance="outline">
         <mat-label>Purchase location</mat-label>
-        <input
-          matInput
+        <select
+          matNativeControl
           id="purchase-location"
-          name="purchaseLocation"
-          type="text"
-          maxlength="500"
-          [(ngModel)]="book.purchaseLocation"
-        />
+          name="purchaseLocationChoice"
+          [ngModel]="purchaseLocationChoice"
+          (ngModelChange)="setPurchaseLocation($event)"
+        >
+          <option value="" disabled>Select purchase location</option>
+          @for (location of purchaseLocations; track location) {
+            <option [value]="location">{{ location }}</option>
+          }
+          <option value="Other">Other</option>
+        </select>
       </mat-form-field>
       <mat-form-field appearance="outline">
         <mat-label>Format</mat-label>
-        <input
-          matInput
-          id="format"
-          name="format"
-          type="text"
-          maxlength="100"
-          [(ngModel)]="book.format"
-        />
+        <select matNativeControl id="format" name="format" [(ngModel)]="book.format">
+          <option value="" disabled>Select format</option>
+          @for (format of formats; track format) {
+            <option [value]="format">{{ format }}</option>
+          }
+        </select>
       </mat-form-field>
     </div>
+    @if (purchaseLocationChoice === 'Other') {
+      <mat-form-field appearance="outline">
+        <mat-label>Other purchase location</mat-label>
+        <input
+          matInput
+          id="custom-purchase-location"
+          name="purchaseLocation"
+          type="text"
+          required
+          pattern=".*\S.*"
+          maxlength="500"
+          #purchaseLocationField="ngModel"
+          [(ngModel)]="book.purchaseLocation"
+        />
+        @if (purchaseLocationField.invalid && purchaseLocationField.touched) {
+          <mat-error>Enter the purchase location.</mat-error>
+        }
+      </mat-form-field>
+    }
     <div class="description-field">
       <mat-form-field appearance="outline">
         <mat-label>Description</mat-label>

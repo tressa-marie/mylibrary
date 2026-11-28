@@ -12,6 +12,7 @@ coverage/
 *.suo
 
 # Local files
+/.local-backups/
 /backend/MyLibrary.Api/mylibrary.db
 /backend/MyLibrary.Api/mylibrary.db-*
 *.log

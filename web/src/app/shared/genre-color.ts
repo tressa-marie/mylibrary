@@ -1,5 +1,22 @@
 import { computed, Directive, input } from '@angular/core';
 
+export const GENRE_OPTIONS = [
+  'Fantasy',
+  'Historical',
+  'Horror',
+  'LGBT',
+  'Literary',
+  'Magical Realism',
+  'Mystery',
+  'Non-fiction',
+  'Paranormal',
+  'Poetry',
+  'Romance',
+  'Science Fiction',
+  'Thriller',
+  'Young Adult',
+] as const;
+
 const GENRE_COLORS = new Map<string, string>([
   ['romance', '#B6468F'],
   ['fantasy', '#7c23a0'],
@@ -14,6 +31,7 @@ const GENRE_COLORS = new Map<string, string>([
   ['lgbt', '#7449bb'],
   ['poetry', '#2D5A51'],
   ['non-fiction', '#7e7e7e'],
+  ['paranormal', '#3949ab'],
 ]);
 
 export function genreColor(genre: string): string {

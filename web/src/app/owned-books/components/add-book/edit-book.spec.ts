@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { routes } from '../../../app.routes';
 import { SavedOwnedBook } from '../../models/owned-book-api';
 
@@ -105,7 +107,8 @@ describe('Edit library book', () => {
       isbn: '9781784702861',
       rating: '4.5',
       description: 'Saved description',
-      'purchase-location': 'Bookshop',
+      'purchase-location': 'Other',
+      'custom-purchase-location': 'Bookshop',
       'publication-year': '2020',
       publisher: 'Publisher',
       edition: 'First',
@@ -122,15 +125,16 @@ describe('Edit library book', () => {
         .selectedOptions[0].textContent?.trim(),
     ).toBe('Favorites');
     expect(saveButton().textContent?.trim()).toBe('Save');
-    expect(element().querySelectorAll('mat-chip-row').length).toBe(2);
-    element().querySelector<HTMLButtonElement>('button[aria-label="Remove Fantasy"]')!.click();
-    const genreInput = element().querySelector<HTMLInputElement>('#genre')!;
-    genreInput.value = 'Mystery';
-    genreInput.dispatchEvent(new Event('input'));
-    genreInput.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }),
+    expect(element().querySelectorAll('.selected-genres .genre-pill').length).toBe(2);
+    const genreSelect = await TestbedHarnessEnvironment.loader(harness.fixture).getHarness(
+      MatSelectHarness.with({ selector: '#genre' }),
     );
-    await harness.fixture.whenStable();
+    await genreSelect.open();
+    const legacy = await genreSelect.getOptions({ text: 'Adventure' });
+    expect(await legacy[0].isSelected()).toBe(true);
+    await genreSelect.clickOptions({ text: 'Fantasy' });
+    await genreSelect.clickOptions({ text: 'Mystery' });
+    await genreSelect.close();
     await enterTitle('Edited Title');
     saveButton().click();
     saveButton().click();

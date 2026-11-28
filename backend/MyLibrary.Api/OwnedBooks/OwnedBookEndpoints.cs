@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 using MyLibrary.Api.Data;
 
 namespace MyLibrary.Api.OwnedBooks;
@@ -27,6 +28,17 @@ public static class OwnedBookEndpoints
     private static void MapRoutes(WebApplication app, string path)
     {
         var group = app.MapGroup(path);
+        group.MapGet("/duplicates", async (string? title, string? isbn, LibraryDbContext db, CancellationToken ct) =>
+        {
+            var normalizedTitle = title?.Trim().ToLowerInvariant();
+            var normalizedIsbn = Regex.Replace(isbn ?? "", @"[\s-]", "").ToUpperInvariant();
+            return Results.Ok(await LibraryBooks(db)
+                .Where(book =>
+                    (!string.IsNullOrEmpty(normalizedTitle) && book.EditionDetails.Book.Title.Trim().ToLower() == normalizedTitle)
+                    || (normalizedIsbn != "" && book.EditionDetails.Isbn == normalizedIsbn))
+                .OrderBy(book => book.EditionDetails.Book.Title).ThenBy(book => book.Id)
+                .ToArrayAsync(ct));
+        });
         group.MapPatch("/{id:guid}/read", async (Guid id, MarkBookReadRequest request, LibraryDbContext db, CancellationToken ct) =>
         {
             var book = await db.OwnedBooks.Include(x => x.EditionDetails).ThenInclude(x => x.Book)

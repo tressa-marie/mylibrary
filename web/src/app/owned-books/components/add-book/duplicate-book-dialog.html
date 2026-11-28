@@ -1,0 +1,73 @@
+<h2 mat-dialog-title>Are you sure?</h2>
+<mat-dialog-content>
+  <p id="duplicate-book-explanation">
+    Your library already contains a book with the same title or ISBN. Do you want to add another
+    copy?
+  </p>
+  @for (book of books; track book.id) {
+    <article class="existing-book" aria-label="Existing library book">
+      @if (book.coverUrl && !failedCovers.has(book.id)) {
+        <img
+          [src]="book.coverUrl"
+          [alt]="'Cover of ' + book.title"
+          (error)="failedCovers.add(book.id)"
+        />
+      }
+      <div class="book-data">
+        <h3>{{ book.title }}</h3>
+        <p>{{ book.author || 'Author not specified' }}</p>
+        <dl>
+          <div>
+            <dt>ISBN</dt>
+            <dd>{{ book.isbn || 'Not specified' }}</dd>
+          </div>
+          <div>
+            <dt>Format</dt>
+            <dd>{{ book.format || 'Not specified' }}</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd>{{ book.isDnf ? 'Did not finish' : book.isRead ? 'Read' : 'Unread' }}</dd>
+          </div>
+          @if (book.rating !== null && book.rating !== undefined) {
+            <div>
+              <dt>Rating</dt>
+              <dd>{{ book.rating }}</dd>
+            </div>
+          }
+          <div>
+            <dt>Shelf</dt>
+            <dd>{{ book.shelfLocation || 'No shelf' }}</dd>
+          </div>
+          @if (book.purchaseLocation) {
+            <div>
+              <dt>Purchased from</dt>
+              <dd>{{ book.purchaseLocation }}</dd>
+            </div>
+          }
+          @if (book.publisher) {
+            <div>
+              <dt>Publisher</dt>
+              <dd>{{ book.publisher }}</dd>
+            </div>
+          }
+          @if (book.publicationYear !== null && book.publicationYear !== undefined) {
+            <div>
+              <dt>Publication year</dt>
+              <dd>{{ book.publicationYear }}</dd>
+            </div>
+          }
+        </dl>
+        <ul class="genre-tags" aria-label="Genres">
+          @for (genre of book.genres; track genre) {
+            <li [appGenreColor]="genre">{{ genre }}</li>
+          }
+        </ul>
+      </div>
+    </article>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [mat-dialog-close]="false" cdkFocusInitial>Cancel</button>
+  <button mat-flat-button type="button" [mat-dialog-close]="true">Add anyway</button>
+</mat-dialog-actions>

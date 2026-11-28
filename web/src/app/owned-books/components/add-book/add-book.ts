@@ -2,20 +2,21 @@ import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit, signal } from
 import { FormsModule, NgForm } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { EMPTY, finalize, switchMap } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatChipsModule, MatChipInputEvent } from '@angular/material/chips';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { OwnedBook } from '../../models/owned-book';
 import { Book, BookService } from '../../../search/services/book.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OwnedBookService } from '../../services/owned-book.service';
 import { CreateOwnedBookRequest } from '../../models/owned-book-api';
 import { Shelf, ShelfService } from '../../../shelves/shelf.service';
-import { GenreColor } from '../../../shared/genre-color';
+import { GENRE_OPTIONS, GenreColor } from '../../../shared/genre-color';
+import { DuplicateBookDialog } from './duplicate-book-dialog';
 
 @Component({
   selector: 'app-add-book',
@@ -29,7 +30,7 @@ import { GenreColor } from '../../../shared/genre-color';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatChipsModule,
+    MatDialogModule,
     GenreColor,
   ],
 })
@@ -41,6 +42,7 @@ export class AddBook implements OnInit {
   private readonly ownedBookService = inject(OwnedBookService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly dialog = inject(MatDialog);
   readonly editId = signal<string | null>(null);
   readonly editLoaded = signal(false);
   readonly editLoadError = signal('');
@@ -58,8 +60,17 @@ export class AddBook implements OnInit {
   readonly successMessage = signal('');
   readonly errorMessage = signal('');
   readonly validationErrors = signal<string[]>([]);
-  readonly genreError = signal('');
-  genreDraft = '';
+  genreOptions: string[] = [...GENRE_OPTIONS];
+  readonly compareGenres = (left: string | null, right: string | null) =>
+    left != null && right != null && left.trim().toLowerCase() === right.trim().toLowerCase();
+  readonly formats = ['Paperback', 'Hardcover'];
+  readonly purchaseLocations = [
+    'Book of the Month',
+    'Book Loft',
+    'Blue Couch',
+    'Half Priced Books',
+  ];
+  purchaseLocationChoice = '';
 
   isRead = false;
   isDnf = false;
@@ -126,6 +137,19 @@ export class AddBook implements OnInit {
             edition: saved.edition ?? '',
             pageCount: saved.pageCount,
           };
+          this.purchaseLocationChoice = this.book.purchaseLocation
+            ? this.purchaseLocations.includes(this.book.purchaseLocation)
+              ? this.book.purchaseLocation
+              : 'Other'
+            : '';
+          // Keep legacy genres available when editing without changing their
+          // stored spelling or dropping genres outside the new preset list.
+          this.genreOptions = [
+            ...GENRE_OPTIONS,
+            ...this.book.genres.filter(
+              (genre) => !GENRE_OPTIONS.some((option) => this.compareGenres(option, genre)),
+            ),
+          ].sort((left, right) => left.localeCompare(right));
           this.isDnf = saved.isDnf === true;
           this.isRead = saved.isRead || this.isDnf;
           this.savedTracking = {
@@ -155,6 +179,11 @@ export class AddBook implements OnInit {
     this.isDnf = false;
   }
 
+  setPurchaseLocation(choice: string) {
+    this.purchaseLocationChoice = choice;
+    this.book.purchaseLocation = choice === 'Other' ? '' : choice;
+  }
+
   setDnf(checked: boolean) {
     this.isDnf = checked;
     this.isRead = checked;
@@ -174,33 +203,6 @@ export class AddBook implements OnInit {
       });
   }
 
-  addGenre(event: MatChipInputEvent) {
-    if (this.commitGenre(event.value)) {
-      event.chipInput.clear();
-      this.genreDraft = '';
-    }
-  }
-
-  removeGenre(genre: string) {
-    this.book.genres = this.book.genres.filter((value) => value !== genre);
-  }
-
-  private commitGenre(value: string) {
-    const genre = value.trim();
-    this.genreError.set('');
-    if (genre.length > 100) {
-      this.genreError.set('Use at most 100 characters for each genre.');
-      return false;
-    }
-    if (
-      genre &&
-      !this.book.genres.some((value) => value.toLocaleLowerCase() === genre.toLocaleLowerCase())
-    ) {
-      this.book.genres = [...this.book.genres, genre];
-    }
-    return true;
-  }
-
   loadBook(book: Book) {
     this.book.title = book.title;
     this.book.description = book.description ?? '';
@@ -208,7 +210,6 @@ export class AddBook implements OnInit {
     this.coverFailed = false;
     this.book.author = book.authors.join(', ');
     this.book.isbn = book.isbns.find((isbn) => isbn.length === 13) ?? book.isbns[0] ?? '';
-    this.book.format = book.format ?? '';
     this.book.publicationYear = book.publicationYear;
     this.book.publisher = book.publisher ?? '';
     this.book.pageCount = book.pageCount;
@@ -217,12 +218,14 @@ export class AddBook implements OnInit {
 
   addBook(form: NgForm) {
     if (this.loading() || this.saving() || (this.editId() && !this.editLoaded())) return;
-    if (!this.commitGenre(this.genreDraft)) return;
-    this.genreDraft = '';
     this.successMessage.set('');
     this.errorMessage.set('');
     this.validationErrors.set([]);
-    if (form.invalid || !this.book.title.trim()) {
+    if (
+      form.invalid ||
+      !this.book.title.trim() ||
+      (this.purchaseLocationChoice === 'Other' && !this.book.purchaseLocation.trim())
+    ) {
       form.control.markAllAsTouched();
       this.errorMessage.set('Enter a title and correct any invalid fields before saving the book.');
       return;
@@ -260,7 +263,23 @@ export class AddBook implements OnInit {
     const editId = this.editId();
     const save = editId
       ? this.ownedBookService.update(editId, request)
-      : this.ownedBookService.create(request);
+      : this.ownedBookService.findDuplicates(request.title, request.isbn).pipe(
+          switchMap((matches) => {
+            if (!matches.length) return this.ownedBookService.create(request);
+            const confirmation = this.dialog.open(DuplicateBookDialog, {
+              data: matches,
+              width: '640px',
+              maxWidth: 'calc(100vw - 32px)',
+              ariaDescribedBy: 'duplicate-book-explanation',
+            });
+            return confirmation.afterClosed().pipe(
+              switchMap((addAnyway) =>
+                addAnyway === true ? this.ownedBookService.create(request) : EMPTY,
+              ),
+              finalize(() => confirmation.close()),
+            );
+          }),
+        );
     save
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -274,13 +293,19 @@ export class AddBook implements OnInit {
           }
           this.successMessage.set(`${saved.title} was added to your library.`);
           this.book = new OwnedBook();
+          this.purchaseLocationChoice = '';
           this.book.authorGender = 'female';
           this.bookId = null;
           this.isRead = false;
           this.isDnf = false;
           this.coverFailed = false;
-          form.resetForm({ ...this.book, isRead: false, isDnf: false });
-          void this.router.navigate(['/']);
+          form.resetForm({
+            ...this.book,
+            purchaseLocationChoice: '',
+            isRead: false,
+            isDnf: false,
+          });
+          void this.router.navigate(['/search']);
         },
         error: (error: HttpErrorResponse) => {
           this.errorMessage.set(

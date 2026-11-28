@@ -1,0 +1,45 @@
+.existing-book {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-block: 1rem;
+
+  & + & {
+    border-top: 1px solid #959595;
+  }
+}
+
+img {
+  width: 4.5rem;
+  max-height: 7rem;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.book-data {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+h3,
+p {
+  margin-block: 0 0.5rem;
+}
+
+dl {
+  margin-block: 0.75rem;
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+  }
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
+}

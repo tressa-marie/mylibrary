@@ -51,9 +51,40 @@ The **Edit Book** button opens `/library/books/{id}/edit` with the saved values
 prefilled in the Add Book form. **Save** sends a PUT request and returns to the
 updated detail page. Failed saves keep the entered values available for retry.
 
+Before adding a new book, the form checks `/api/library/books/duplicates` for
+the same title (ignoring case and outer spaces) or ISBN (ignoring spaces and
+hyphens). A match opens an "Are you sure?" dialog with the existing book's
+details. Cancel preserves the form; Add anyway creates a separate copy.
+Successful additions return to `/search` to find the next book.
+Editing an existing book skips this new-copy confirmation.
+
 This local setup uses HTTP and does not require a trusted HTTPS certificate.
 
 ## How the connection works
+
+### Manual database backups
+
+From the repository root, back up the API's configured PostgreSQL database with:
+
+```powershell
+dotnet run --project backend/tools/DatabaseBackup --configuration Backup
+```
+
+The tool reads the API's user secrets and environment configuration, exports a
+consistent snapshot of all public application tables and EF migration history,
+and verifies the SQL by restoring into a temporary schema inside a transaction
+that is rolled back. Original application rows are only read. Unexpected tables
+or pending migrations stop the tool rather than creating an incomplete backup.
+
+Successful backups are saved under `.local-backups/database-<UTC timestamp>/`
+with `library.sql`, a checksum/count manifest, and restore instructions. This
+directory is excluded from Git. Copy each successful backup to private cloud
+storage or an external drive. Restore into a new empty PostgreSQL database,
+then verify its contents before pointing the API at it. Backups contain library
+data but exclude credentials, server roles, and Neon branch/project settings.
+This command creates a manual backup; no recurring schedule is enabled.
+
+### API requests
 
 The Library page calls `/api/library/books`. The Angular development server forwards `/api/**` requests to
 `http://localhost:5080` using `web/proxy.conf.json`. Browser requests stay on
@@ -272,9 +303,10 @@ are not yet available.
 
 `AddGenreAndShelfLocation` adds nullable fields so existing books remain compatible.
 `AddBookGenres` converts an existing genre into a one-item array and missing
-genres into empty arrays. Add Book and Edit Book use removable genre pills:
-type a genre and press Enter to add it. Saving also includes any text still in
-the genre input. Genre lists appear in the library table and book details, and
+genres into empty arrays. Add Book and Edit Book use a multi-select genre dropdown
+with alphabetized options from the pill-color list, including Paranormal.
+Selected genres appear as colored pills. Existing genres outside the preset list
+remain available when editing saved books. Genre lists appear in the library table and book details, and
 the library genre filter matches any genre assigned to a book.
 Strings are trimmed, ISBN separators are removed, and unread books have no rating.
 Invalid input returns `400` with field errors: rating must be 0–5, year and page

@@ -154,6 +154,35 @@ try
     var editedWithoutDate = await Request(HttpMethod.Put, $"/api/library/books/{addedRead["id"]}", new { title = "Added as read", isRead = true }, HttpStatusCode.OK);
     Check(editedWithoutDate!["dateRead"] is null, "Editing a read book must not automatically set a read date.");
     Console.WriteLine("PASS: book-icon Skip/Submit update read date; Add/Edit never auto-date read status; rating and metadata preservation verified.");
+    var duplicateTitleBook = await Request(HttpMethod.Post, "/api/library/books", new {
+        title = "Duplicate title", author = "Existing Author", isbn = "123456789X",
+        format = "Hardcover", isRead = true, rating = 4.25, genres = new[] { "Paranormal" },
+        purchaseLocation = "Book Loft", publisher = "Existing publisher"
+    }, HttpStatusCode.Created);
+    var duplicateIsbnBook = await Request(HttpMethod.Post, "/api/library/books", new {
+        title = "Another edition", isbn = "9781784702861"
+    }, HttpStatusCode.Created);
+    var countBeforeDuplicateCheck = (await Request(HttpMethod.Get, "/api/library/books", null, HttpStatusCode.OK))!.AsArray().Count;
+    var titleMatches = (await Request(HttpMethod.Get, "/api/library/books/duplicates?title=%20DUPLICATE%20TITLE%20", null, HttpStatusCode.OK))!.AsArray();
+    Check(titleMatches.Count == 1 && JsonNode.DeepEquals(titleMatches[0], duplicateTitleBook), "Title matching must ignore case/outer spaces and return the full saved book.");
+    var isbnMatches = (await Request(HttpMethod.Get, "/api/library/books/duplicates?title=Unrelated&isbn=123-456-789x", null, HttpStatusCode.OK))!.AsArray();
+    Check(isbnMatches.Count == 1 && JsonNode.DeepEquals(isbnMatches[0], duplicateTitleBook), "ISBN matching must ignore separators and X case.");
+    var bothMatches = (await Request(HttpMethod.Get, "/api/library/books/duplicates?title=Duplicate%20title&isbn=978-1784702861", null, HttpStatusCode.OK))!.AsArray();
+    Check(bothMatches.Count == 2, "A title match or an ISBN match should be included, with each saved copy appearing once.");
+    Check((await Request(HttpMethod.Get, "/api/library/books/duplicates?title=Unrelated&isbn=", null, HttpStatusCode.OK))!.AsArray().Count == 0,
+        "Blank ISBNs must not match other books without ISBNs.");
+    Check((await Request(HttpMethod.Get, "/api/library/books", null, HttpStatusCode.OK))!.AsArray().Count == countBeforeDuplicateCheck,
+        "Duplicate checks must not change the library.");
+    var additionalCopy = await Request(HttpMethod.Post, "/api/library/books", new { title = "Duplicate title", isbn = "123456789X" }, HttpStatusCode.Created);
+    Check(additionalCopy!["id"]!.GetValue<Guid>() != duplicateTitleBook!["id"]!.GetValue<Guid>(), "Adding anyway must create a separate owned copy.");
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+        var fixtureIds = new[] { duplicateTitleBook!["id"]!.GetValue<Guid>(), duplicateIsbnBook!["id"]!.GetValue<Guid>(), additionalCopy["id"]!.GetValue<Guid>() };
+        db.OwnedBooks.RemoveRange(await db.OwnedBooks.Where(book => fixtureIds.Contains(book.Id)).ToArrayAsync());
+        await db.SaveChangesAsync();
+    }
+    Console.WriteLine("PASS: duplicate title/ISBN matching, full book details, read-only checks, and explicit additional-copy creation.");
     if (args.Contains("--books-only"))
     {
         await app.StopAsync();

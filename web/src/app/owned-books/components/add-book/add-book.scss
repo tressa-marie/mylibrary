@@ -2,12 +2,23 @@
 
 :host {
   display: block;
-  @include mat.chips-overrides(
-    (
-      container-shape-radius: 999px,
-      elevated-container-color: #e1ede3,
-    )
-  );
+}
+
+.selected-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-block: 0.2rem;
+}
+
+.genre-pill {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 1rem;
+  background: var(--genre-background, #959595);
+  color: var(--genre-text, #000000);
+  font-size: 0.85rem;
+  line-height: 1.4;
 }
 
 h2 {
