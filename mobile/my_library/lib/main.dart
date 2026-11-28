@@ -1,11 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'library_page.dart';
+import 'library_api.dart';
+
 void main() {
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.libraryApi});
+
+  final LibraryApi? libraryApi;
 
   @override
   Widget build(BuildContext context) {
@@ -14,13 +19,15 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: const LibraryHome(),
+      home: LibraryHome(libraryApi: libraryApi),
     );
   }
 }
 
 class LibraryHome extends StatefulWidget {
-  const LibraryHome({super.key});
+  const LibraryHome({super.key, this.libraryApi});
+
+  final LibraryApi? libraryApi;
 
   @override
   State<LibraryHome> createState() => _LibraryHomeState();
@@ -28,13 +35,14 @@ class LibraryHome extends StatefulWidget {
 
 class _LibraryHomeState extends State<LibraryHome> {
   int _selectedIndex = 0;
+  final _navigatorKeys = List.generate(5, (_) => GlobalKey<NavigatorState>());
 
-  static const _pages = [
-    _PlaceholderPage(title: 'Library', icon: Icons.menu_book),
-    _PlaceholderPage(title: 'Goals', icon: Icons.track_changes),
-    _PlaceholderPage(title: 'Add book', icon: Icons.add),
-    _PlaceholderPage(title: 'Stats', icon: Icons.bar_chart),
-    _PlaceholderPage(title: 'Explore', icon: Icons.search),
+  late final _pages = [
+    LibraryPage(api: widget.libraryApi),
+    const _PlaceholderPage(title: 'Goals', icon: Icons.track_changes),
+    const _PlaceholderPage(title: 'Add book', icon: Icons.add),
+    const _PlaceholderPage(title: 'Stats', icon: Icons.bar_chart),
+    const _PlaceholderPage(title: 'Explore', icon: Icons.search),
   ];
 
   @override
@@ -42,8 +50,39 @@ class _LibraryHomeState extends State<LibraryHome> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_pages[_selectedIndex].title)),
-      body: IndexedStack(index: _selectedIndex, children: _pages),
+      appBar: AppBar(
+        title: Text(
+          const [
+            'Library',
+            'Goals',
+            'Add book',
+            'Stats',
+            'Explore',
+          ][_selectedIndex],
+        ),
+      ),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          for (var index = 0; index < _pages.length; index++)
+            NavigatorPopHandler<Object?>(
+              enabled: index == _selectedIndex,
+              onPopWithResult: (result) {
+                final navigator = _navigatorKeys[index].currentState!;
+                if (index == _selectedIndex && navigator.canPop()) {
+                  navigator.pop(result);
+                }
+              },
+              child: Navigator(
+                key: _navigatorKeys[index],
+                onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (context) => _pages[index],
+                ),
+              ),
+            ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         height: 88,
         selectedIndex: _selectedIndex,
