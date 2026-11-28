@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'book_draft.dart';
+
 class LibraryBook {
   const LibraryBook({
     required this.id,
@@ -45,6 +47,7 @@ class LibraryApi {
 
   final http.Client _client;
   final Uri baseUri;
+  final booksChanged = ValueNotifier<int>(0);
 
   static Uri get _defaultBaseUri {
     const configured = String.fromEnvironment('API_BASE_URL');
@@ -101,6 +104,62 @@ class LibraryApi {
         .toList();
   }
 
+  Future<List<CatalogBook>> searchBooks(String query) async {
+    final uri = baseUri
+        .resolve('/api/books')
+        .replace(queryParameters: {'query': query.trim(), 'field': 'all'});
+    final data = await _readResponse(
+      'GET',
+      uri,
+      () => _client.get(uri),
+    ) as Map<String, dynamic>;
+    return (data['books'] as List<dynamic>)
+        .map((item) => CatalogBook(item as Map<String, dynamic>, baseUri))
+        .toList();
+  }
+
+  Future<LibraryBook> addBook({
+    required String title,
+    required String author,
+    required String isbn,
+    CatalogBook? source,
+    BookDraft? details,
+  }) async {
+    final uri = _uri('');
+    final draft = details ?? BookDraft(source: source?.data);
+    draft.title = title;
+    draft.author = author;
+    draft.isbn = isbn;
+    final data = await _readResponse(
+      'POST',
+      uri,
+      () => _client.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(draft.toJson()),
+      ),
+    );
+    final saved = LibraryBook.fromJson(data as Map<String, dynamic>, baseUri);
+    booksChanged.value++;
+    return saved;
+  }
+
+  Future<List<LibraryShelf>> loadShelves() async {
+    final uri = baseUri.resolve('/api/shelves');
+    final data = await _readResponse(
+      'GET',
+      uri,
+      () => _client.get(uri),
+    ) as List<dynamic>;
+    return data
+        .map((item) => LibraryShelf.fromJson(item as Map<String, dynamic>))
+        .toList()
+      ..sort(
+        (left, right) =>
+            left.name.toLowerCase().compareTo(right.name.toLowerCase()),
+      );
+  }
+
   Future<LibraryBook> markRead(String id) async {
     final uri = _uri('/${Uri.encodeComponent(id)}/read');
     final data = await _readResponse(
@@ -142,5 +201,34 @@ class LibraryApi {
     return LibraryBook.fromJson(data as Map<String, dynamic>, baseUri);
   }
 
-  void close() => _client.close();
+  void close() {
+    booksChanged.dispose();
+    _client.close();
+  }
+}
+
+class CatalogBook {
+  CatalogBook(this.data, this.baseUri);
+
+  final Map<String, dynamic> data;
+  final Uri baseUri;
+
+  String get id => data['id'] as String;
+  String get title => data['title'] as String;
+  int? get publicationYear => data['publicationYear'] as int?;
+  String get author =>
+      (data['authors'] as List<dynamic>? ?? []).cast<String>().join(', ');
+  String get isbn {
+    final values = (data['isbns'] as List<dynamic>? ?? []).cast<String>();
+    return values.where((value) => value.length == 13).firstOrNull ??
+        values.firstOrNull ??
+        '';
+  }
+
+  String? get coverUrl {
+    final cover = data['coverUrl'] as String?;
+    return cover == null || cover.isEmpty
+        ? null
+        : baseUri.resolve(cover).toString();
+  }
 }

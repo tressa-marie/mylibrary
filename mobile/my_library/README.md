@@ -5,6 +5,25 @@ database. It uses `GET /api/library/books`, `PUT /api/library/books/{id}` for
 edits, and `PATCH /api/library/books/{id}/read` to mark a book read. Covers use
 the API's saved cover URLs. No sample books are loaded by the app.
 
+The bottom navigation's Add Book icon opens a search page with a title/author/ISBN
+search field, a horizontal divider, and an Add Manually button. Search uses the
+existing `/api/books` endpoint and requires the backend's Google Books configuration.
+Results display cover thumbnails, titles, authors, and publication years, with
+a plus icon button that opens the Add Book form with the selected book's details.
+Manual entry opens the same form with empty inputs. The form follows the web
+field set: cover, title, author/gender, ISBN, Read/DNF, rating, multi-select genres,
+shelf, purchase location, format, description, and Advanced Options for publisher,
+publication year, edition, and page count. Genre options and pill colors match the
+web app, including Paranormal. Shelves come from `/api/shelves`; shelf loading
+failures can be retried or the book can be saved without a shelf. Format starts
+blank and offers Paperback or Hardcover. Purchase location offers Book of the
+Month, Book Loft, Blue Couch, Half Priced Books, and Other; Other saves the required
+custom text rather than the word Other. Search metadata prefills applicable fields,
+and manual inputs start empty. Add Book submits all form values to
+`POST /api/library/books`, then switches to the refreshed Library tab only after
+the API confirms success. The bottom navigation stays available in both
+flows, and failed saves preserve the entered values.
+
 ## Run locally
 
 Start the backend from the repository root using its existing database configuration:

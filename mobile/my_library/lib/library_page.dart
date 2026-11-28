@@ -23,11 +23,13 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void initState() {
     super.initState();
+    _api.booksChanged.addListener(_loadBooks);
     _loadBooks();
   }
 
   @override
   void dispose() {
+    _api.booksChanged.removeListener(_loadBooks);
     if (widget.api == null) _api.close();
     super.dispose();
   }
@@ -206,13 +208,22 @@ class _BookRow extends StatelessWidget {
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(book.title, style: theme.textTheme.titleLarge),
+                          Text(book.title, style: theme.textTheme.titleMedium),
                           _BookPill(
                             label: book.isRead ? 'Read' : 'Unread',
                             color: book.isRead
                                 ? colors.secondaryContainer
                                 : colors.surfaceContainerHighest,
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(book.author, style: theme.textTheme.bodyMedium),
                           if (book.rating != null || book.isRead)
                             Semantics(
                               label: book.rating == null
@@ -240,8 +251,6 @@ class _BookRow extends StatelessWidget {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(book.author, style: theme.textTheme.bodyLarge),
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 6,

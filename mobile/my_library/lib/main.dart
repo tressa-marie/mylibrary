@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'library_page.dart';
 import 'library_api.dart';
+import 'book_search_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -36,14 +37,29 @@ class LibraryHome extends StatefulWidget {
 class _LibraryHomeState extends State<LibraryHome> {
   int _selectedIndex = 0;
   final _navigatorKeys = List.generate(5, (_) => GlobalKey<NavigatorState>());
+  late final _api = widget.libraryApi ?? LibraryApi();
 
   late final _pages = [
-    LibraryPage(api: widget.libraryApi),
+    LibraryPage(api: _api),
     const _PlaceholderPage(title: 'Goals', icon: Icons.track_changes),
-    const _PlaceholderPage(title: 'Add book', icon: Icons.add),
+    BookSearchPage(api: _api, onBookAdded: _showLibrary),
     const _PlaceholderPage(title: 'Stats', icon: Icons.bar_chart),
     const _PlaceholderPage(title: 'Explore', icon: Icons.search),
   ];
+
+  void _showLibrary(LibraryBook book) {
+    _navigatorKeys[0].currentState?.popUntil((route) => route.isFirst);
+    setState(() => _selectedIndex = 0);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${book.title} was added to your library.')),
+    );
+  }
+
+  @override
+  void dispose() {
+    if (widget.libraryApi == null) _api.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,23 +115,37 @@ class _LibraryHomeState extends State<LibraryHome> {
             icon: Icon(Icons.track_changes),
             label: 'Goals',
           ),
-          NavigationDestination(
-            icon: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.add,
-                size: 32,
-                color: colors.onPrimary,
-                semanticLabel: 'Add book',
-              ),
+          NavigationBarTheme(
+            data: NavigationBarTheme.of(context).copyWith(
+              indicatorColor: Colors.transparent,
+              indicatorShape: const CircleBorder(),
             ),
-            label: '',
-            tooltip: 'Add book',
+            child: NavigationDestination(
+              icon: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  shape: BoxShape.circle,
+                  boxShadow: _selectedIndex == 2
+                      ? [
+                          BoxShadow(
+                            color: colors.secondaryContainer,
+                            spreadRadius: 6,
+                          ),
+                        ]
+                      : const [],
+                ),
+                child: Icon(
+                  Icons.add,
+                  size: 32,
+                  color: colors.onPrimary,
+                  semanticLabel: 'Add book',
+                ),
+              ),
+              label: '',
+              tooltip: 'Add book',
+            ),
           ),
           const NavigationDestination(
             icon: Icon(Icons.bar_chart),

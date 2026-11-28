@@ -1,5 +1,22 @@
 import 'package:flutter/painting.dart';
 
+const genreOptions = [
+  'Fantasy',
+  'Historical',
+  'Horror',
+  'LGBT',
+  'Literary',
+  'Magical Realism',
+  'Mystery',
+  'Non-fiction',
+  'Paranormal',
+  'Poetry',
+  'Romance',
+  'Science Fiction',
+  'Thriller',
+  'Young Adult',
+];
+
 // Match web/src/app/shared/genre-color.ts, including the fallback color.
 const _genreColors = {
   'romance': Color(0xFFB6468F),

@@ -183,6 +183,8 @@ void main() {
         find.text(
           title == 'Library'
               ? 'Pride and Prejudice'
+              : title == 'Add book'
+              ? 'Search for a book'
               : '$title page coming soon.',
         ),
         findsOneWidget,
