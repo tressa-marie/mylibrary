@@ -69,6 +69,7 @@ export class AddBook implements OnInit {
     'Book Loft',
     'Blue Couch',
     'Half Priced Books',
+    'Storyline',
   ];
   purchaseLocationChoice = '';
 

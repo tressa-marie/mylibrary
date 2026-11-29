@@ -276,7 +276,7 @@ describe('Add book saving', () => {
       Array.from(select.options)
         .filter((option) => !option.disabled)
         .map((option) => option.value),
-    ).toEqual(['Book of the Month', 'Book Loft', 'Blue Couch', 'Half Priced Books', 'Other']);
+    ).toEqual(['Book of the Month', 'Book Loft', 'Blue Couch', 'Half Priced Books', 'Storyline', 'Other']);
     expect(fixture.nativeElement.querySelector('#custom-purchase-location')).toBeNull();
     await selectValue('purchase-location', 'Other');
     const custom: HTMLInputElement = fixture.nativeElement.querySelector(
