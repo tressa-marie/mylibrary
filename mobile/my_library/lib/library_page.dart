@@ -4,6 +4,24 @@ import 'package:material_ui/material_ui.dart';
 import 'library_api.dart';
 import 'genre_color.dart';
 
+enum _LibrarySort {
+  title('Title'),
+  author('Author'),
+  rating('Rating');
+
+  const _LibrarySort(this.label);
+  final String label;
+}
+
+enum _LibraryFilter {
+  genre('Genre'),
+  read('Read'),
+  shelf('Shelf');
+
+  const _LibraryFilter(this.label);
+  final String label;
+}
+
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, this.api});
 
@@ -19,6 +37,93 @@ class _LibraryPageState extends State<LibraryPage> {
   final _busy = <String>{};
   bool _loading = true;
   bool _failed = false;
+  String _searchQuery = '';
+  _LibrarySort _sort = _LibrarySort.title;
+  bool _ascending = true;
+  final _appliedFilters = <_LibraryFilter, Set<String>>{};
+
+  String _filterValue(String? value) => value?.trim().toLowerCase() ?? '';
+
+  Map<String, String> _filterOptions(_LibraryFilter filter) {
+    if (filter == _LibraryFilter.read) {
+      return {'read': 'Read', 'unread': 'Unread'};
+    }
+    final values = filter == _LibraryFilter.genre
+        ? _books.expand((book) => book.genres)
+        : _books.map((book) => book.shelfLocation);
+    final labels = <String, String>{};
+    for (final entry in values) {
+      final value = _filterValue(entry);
+      if (value.isNotEmpty) labels.putIfAbsent(value, () => entry!.trim());
+    }
+    final keys = labels.keys.toList()..sort();
+    return {
+      '': filter == _LibraryFilter.genre ? 'No genre' : 'No shelf',
+      for (final key in keys) key: labels[key]!,
+    };
+  }
+
+  bool _matchesFilters(LibraryBook book) {
+    bool selected(_LibraryFilter filter, String value) =>
+        _appliedFilters[filter]?.contains(value) ?? true;
+    return (book.genres.isEmpty ? [''] : book.genres).any(
+          (genre) => selected(_LibraryFilter.genre, _filterValue(genre)),
+        ) &&
+        selected(_LibraryFilter.read, book.isRead ? 'read' : 'unread') &&
+        selected(_LibraryFilter.shelf, _filterValue(book.shelfLocation));
+  }
+
+  Future<void> _openFilter(String label) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final filter = _LibraryFilter.values.firstWhere((f) => f.label == label);
+    final options = _filterOptions(filter);
+    final selection = await showModalBottomSheet<Set<String>>(
+      context: context,
+      useRootNavigator: false,
+      isScrollControlled: true,
+      builder: (context) => _LibraryFilterSheet(
+        title: filter == _LibraryFilter.read ? 'Read status' : filter.label,
+        options: options,
+        selection: _appliedFilters[filter] ?? options.keys.toSet(),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() => _appliedFilters[filter] = selection);
+  }
+
+  static final _leadingArticle = RegExp(r'^(a|an|the)\s+');
+
+  String _titleSortKey(String title) =>
+      title.trim().toLowerCase().replaceFirst(_leadingArticle, '');
+
+  void _selectSort(String label) {
+    final sort = _LibrarySort.values.firstWhere((sort) => sort.label == label);
+    setState(() {
+      _ascending = sort == _sort ? !_ascending : true;
+      _sort = sort;
+    });
+  }
+
+  int _compareBooks(LibraryBook left, LibraryBook right) {
+    // Keep unrated books after rated books in either direction.
+    if (_sort == _LibrarySort.rating) {
+      if (left.rating == null && right.rating != null) return 1;
+      if (left.rating != null && right.rating == null) return -1;
+    }
+    final comparison = switch (_sort) {
+      _LibrarySort.title => _titleSortKey(
+        left.title,
+      ).compareTo(_titleSortKey(right.title)),
+      _LibrarySort.author => left.author.toLowerCase().compareTo(
+        right.author.toLowerCase(),
+      ),
+      _LibrarySort.rating => (left.rating ?? 0).compareTo(right.rating ?? 0),
+    };
+    if (comparison != 0) return _ascending ? comparison : -comparison;
+    final titleComparison = _titleSortKey(left.title)
+        .compareTo(_titleSortKey(right.title));
+    return titleComparison != 0 ? titleComparison : left.id.compareTo(right.id);
+  }
 
   @override
   void initState() {
@@ -91,11 +196,81 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _books.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    final query = _searchQuery.trim().toLowerCase();
+    final searching = query.runes.length > 3;
+    final activeFilters = {
+      for (final filter in _LibraryFilter.values)
+        if (_filterOptions(filter).keys.any(
+          (value) => !(_appliedFilters[filter]?.contains(value) ?? true),
+        ))
+          filter.label,
+    };
+    final filtering = activeFilters.isNotEmpty;
+    final visibleBooks = _books
+        .where(
+          (book) =>
+              _matchesFilters(book) &&
+              (!searching ||
+                  book.title.toLowerCase().contains(query) ||
+                  book.author.toLowerCase().contains(query)),
+        )
+        .toList();
+    visibleBooks.sort(_compareBooks);
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Column(
+            children: [
+              TextField(
+                key: const ValueKey('library-search'),
+                decoration: const InputDecoration(
+                  hintText: 'Search by title or author',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(),
+                ),
+                style: const TextStyle(color: Colors.black),
+                onChanged: (value) => setState(() => _searchQuery = value),
+              ),
+              const SizedBox(height: 8),
+              _LibraryControlRow(
+                label: 'Filter by:',
+                buttons: const ['Genre', 'Read', 'Shelf'],
+                onPressed: _openFilter,
+                activeButtons: activeFilters,
+                trailing: filtering
+                    ? IconButton.filled(
+                        tooltip: 'Clear all filters',
+                        onPressed: () => setState(_appliedFilters.clear),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.red,
+                          foregroundColor: Colors.white,
+                          shape: const CircleBorder(),
+                          minimumSize: const Size(32, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: EdgeInsets.zero,
+                        ),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 32,
+                          height: 32,
+                        ),
+                        icon: const Icon(Icons.close, size: 18),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 4),
+              _LibraryControlRow(
+                label: 'Sort by:',
+                buttons: const ['Title', 'Author', 'Rating'],
+                selectedButton: _sort.label,
+                ascending: _ascending,
+                onPressed: _selectSort,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
         if (_loading) const LinearProgressIndicator(),
         if (_failed)
           Padding(
@@ -115,25 +290,34 @@ class _LibraryPageState extends State<LibraryPage> {
         Expanded(
           child: RefreshIndicator(
             onRefresh: _loadBooks,
-            child: _books.isEmpty
+            child: visibleBooks.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(24),
                     children: [
-                      if (!_failed)
-                        const Text(
-                          'Your library is empty. Add a book to get started.',
+                      if (!_failed && !_loading)
+                        Text(
+                          _books.isEmpty
+                              ? 'Your library is empty. Add a book to get started.'
+                              : filtering
+                              ? 'No books match your filters.'
+                              : 'No books match your search.',
+                        ),
+                      if (!_failed && !_loading && filtering)
+                        TextButton(
+                          onPressed: () => setState(_appliedFilters.clear),
+                          child: const Text('Clear filters'),
                         ),
                     ],
                   )
                 : ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
-                    itemCount: _books.length,
+                    itemCount: visibleBooks.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      final book = _books[index];
+                      final book = visibleBooks[index];
                       return _BookRow(
                         book: book,
                         onEdit: _busy.contains(book.id)
@@ -148,6 +332,169 @@ class _LibraryPageState extends State<LibraryPage> {
                       );
                     },
                   ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LibraryFilterSheet extends StatefulWidget {
+  const _LibraryFilterSheet({
+    required this.title,
+    required this.options,
+    required this.selection,
+  });
+
+  final String title;
+  final Map<String, String> options;
+  final Set<String> selection;
+
+  @override
+  State<_LibraryFilterSheet> createState() => _LibraryFilterSheetState();
+}
+
+class _LibraryFilterSheetState extends State<_LibraryFilterSheet> {
+  late final _draft = Set<String>.of(widget.selection);
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.75,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+              Wrap(
+                spacing: 12,
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _draft.clear();
+                      _draft.addAll(widget.options.keys);
+                    }),
+                    child: const Text('Select All'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(_draft.clear),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    for (final option in widget.options.entries)
+                      CheckboxListTile(
+                        title: Text(option.value),
+                        value: _draft.contains(option.key),
+                        onChanged: (checked) => setState(() {
+                          if (checked == true) {
+                            _draft.add(option.key);
+                          } else {
+                            _draft.remove(option.key);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, Set<String>.of(_draft)),
+                child: const Text('Apply Filters'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LibraryControlRow extends StatelessWidget {
+  const _LibraryControlRow({
+    required this.label,
+    required this.buttons,
+    this.selectedButton,
+    this.ascending = true,
+    this.onPressed,
+    this.activeButtons = const {},
+    this.trailing,
+  });
+
+  final String label;
+  final List<String> buttons;
+  final String? selectedButton;
+  final bool ascending;
+  final ValueChanged<String>? onPressed;
+  final Set<String> activeButtons;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 80,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(label),
+          ),
+        ),
+        Expanded(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final label in buttons)
+                FilledButton(
+                  onPressed: onPressed == null ? null : () => onPressed!(label),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    disabledBackgroundColor: colors.primary,
+                    disabledForegroundColor: colors.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(64, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (activeButtons.contains(label)) ...[
+                        Icon(
+                          Icons.circle,
+                          key: ValueKey('active-filter-$label'),
+                          size: 8,
+                          semanticLabel: '$label filter active',
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(label),
+                      if (label == selectedButton) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          ascending ? Icons.arrow_upward : Icons.arrow_downward,
+                          size: 16,
+                          semanticLabel: ascending ? 'Ascending' : 'Descending',
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ?trailing,
+            ],
           ),
         ),
       ],
@@ -436,6 +783,7 @@ class _EditBookDialogState extends State<_EditBookDialog> {
                 rating: double.tryParse(_rating.text.trim()),
                 isRead: widget.book.isRead,
                 coverUrl: widget.book.coverUrl,
+                shelfLocation: widget.book.shelfLocation,
               ),
             );
           },

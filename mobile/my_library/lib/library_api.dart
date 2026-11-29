@@ -14,6 +14,7 @@ class LibraryBook {
     this.isRead = false,
     this.rating,
     this.coverUrl,
+    this.shelfLocation,
   });
 
   final String id;
@@ -23,6 +24,7 @@ class LibraryBook {
   final bool isRead;
   final double? rating;
   final String? coverUrl;
+  final String? shelfLocation;
 
   factory LibraryBook.fromJson(Map<String, dynamic> json, Uri baseUri) {
     final cover = json['coverUrl'] as String?;
@@ -33,6 +35,7 @@ class LibraryBook {
       genres: (json['genres'] as List<dynamic>? ?? []).cast<String>(),
       isRead: json['isRead'] as bool? ?? false,
       rating: (json['rating'] as num?)?.toDouble(),
+      shelfLocation: json['shelfLocation'] as String?,
       coverUrl: cover == null || cover.isEmpty
           ? null
           : baseUri.resolve(cover).toString(),
