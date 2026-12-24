@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { vi } from 'vitest';
 import { Library } from './library';
 
 describe('Library', () => {
@@ -115,6 +116,229 @@ describe('Library', () => {
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
   }
+
+  async function searchLibrary(query: string) {
+    const input = element.querySelector<HTMLInputElement>('#library-search')!;
+    input.value = query;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  const searchBooks = [
+    {
+      id: 'starless',
+      title: 'The Starless Sea',
+      author: 'Erin Morgenstern',
+      genres: ['Fantasy'],
+      isRead: true,
+      shelfLocation: 'Study',
+    },
+    {
+      id: 'piranesi',
+      title: 'Piranesi',
+      author: 'Susanna Clarke',
+      genres: ['Fantasy'],
+      isRead: false,
+      shelfLocation: 'Bedroom',
+    },
+    {
+      id: 'stories',
+      title: 'Sea Stories',
+      author: 'Alex Writer',
+      genres: ['Mystery'],
+      isRead: true,
+      shelfLocation: 'Study',
+    },
+    {
+      id: 'authorless',
+      title: 'Authorless',
+      author: null,
+      genres: [],
+      isRead: false,
+      shelfLocation: null,
+    },
+    {
+      id: 'unrelated',
+      title: 'Other Book',
+      author: 'Someone Else',
+      genres: ['Sea'],
+      isRead: false,
+      shelfLocation: 'Sea',
+    },
+  ];
+
+  it('shows search above the filters and automatically matches title or author after three characters', async () => {
+    http.expectOne('/api/library/books').flush(searchBooks);
+    await fixture.whenStable();
+    expect(element.querySelector('.library-search')!.nextElementSibling).toBe(
+      element.querySelector('.filters'),
+    );
+    const allIds = rowIds();
+    await searchLibrary('s');
+    expect(rowIds()).toEqual(allIds);
+    await searchLibrary('se');
+    expect(rowIds()).toEqual(allIds);
+    await searchLibrary('sea');
+    expect(rowIds()).toEqual(['stories', 'starless']);
+    await searchLibrary('  ERIN  ');
+    expect(rowIds()).toEqual(['starless']);
+    await searchLibrary('sUsAnNa');
+    expect(rowIds()).toEqual(['piranesi']);
+    await searchLibrary('  se  ');
+    expect(rowIds()).toEqual(allIds);
+    await searchLibrary('   ');
+    expect(rowIds()).toEqual(allIds);
+    http.expectNone('/api/library/books');
+  });
+
+  it('combines search with the existing filters and preserves filtering when search is cleared', async () => {
+    http.expectOne('/api/library/books').flush(searchBooks);
+    await fixture.whenStable();
+    await chooseFilter('genre-filter', 'Fantasy');
+    await searchLibrary('sea');
+    expect(rowIds()).toEqual(['starless']);
+    await searchLibrary('sus');
+    expect(rowIds()).toEqual(['piranesi']);
+    await chooseFilter('read-filter', 'Read');
+    expect(rowIds()).toEqual([]);
+    expect(element.textContent).toContain('No books match your search');
+    await searchLibrary('');
+    expect(rowIds()).toEqual(['starless']);
+    expect(element.querySelector('#genre-summary')!.textContent).toBe('Fantasy');
+    expect(element.querySelector('#read-summary')!.textContent).toBe('Read');
+  });
+
+  it('searches the full library, resets pagination, and preserves selected books', async () => {
+    http
+      .expectOne('/api/library/books')
+      .flush(
+        pageBooks.map((book, index) =>
+          index === 55 ? { ...book, title: 'Needle title', author: 'Unique Writer' } : book,
+        ),
+      );
+    await fixture.whenStable();
+    bookCheckbox('book-1').click();
+    await navigatePage('Last page');
+    bookCheckbox('book-56').click();
+    await fixture.whenStable();
+    await searchLibrary('uni');
+    expect(rowIds()).toEqual(['book-56']);
+    expect(element.querySelector('.page-range')!.textContent).toBe('1–1 of 1');
+    expect(bookCheckbox('book-56').checked).toBe(true);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('2 books selected');
+    await searchLibrary('book');
+    expect(rowIds()[0]).toBe('book-1');
+    expect(bookCheckbox('book-1').checked).toBe(true);
+    clickHeader('Title');
+    expect(rowIds()[0]).toBe('book-55');
+    await searchLibrary('needle');
+    expect(rowIds()).toEqual(['book-56']);
+    expect(header('Title').getAttribute('aria-sort')).toBe('descending');
+    await searchLibrary('');
+    expect(bookCheckbox('book-56').checked).toBe(true);
+    await navigatePage('Last page');
+    expect(bookCheckbox('book-1').checked).toBe(true);
+    http.expectNone('/api/library/books');
+  });
+
+  it('keeps search available after no matches and restores the table when cleared', async () => {
+    http.expectOne('/api/library/books').flush(searchBooks);
+    await fixture.whenStable();
+    await searchLibrary('not in the library');
+    expect(rowIds()).toEqual([]);
+    expect(element.textContent).toContain('No books match your search');
+    expect(element.querySelector<HTMLInputElement>('#library-search')!.value).toBe(
+      'not in the library',
+    );
+    await searchLibrary('');
+    expect(rowIds().length).toBe(searchBooks.length);
+    expect(element.textContent).not.toContain('No books match your search');
+  });
+
+  function bookCheckbox(id: string) {
+    return element
+      .querySelector(`tbody a[href="/library/books/${id}"]`)!
+      .closest('tr')!
+      .querySelector<HTMLInputElement>('.book-selection')!;
+  }
+
+  it('keeps selections across pages, counts all selected books, and unchecks only the chosen book', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http.expectOne('/api/library/books').flush(pageBooks);
+    await fixture.whenStable();
+    expect(element.querySelector('.selection-count')).toBeNull();
+    for (let id = 1; id <= 5; id++) bookCheckbox(`book-${id}`).click();
+    await fixture.whenStable();
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(5);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('5 books selected');
+    await navigatePage('Next page');
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(0);
+    for (let id = 26; id <= 28; id++) bookCheckbox(`book-${id}`).click();
+    await fixture.whenStable();
+    expect(element.querySelector('.selection-count')!.textContent).toContain('8 books selected');
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(3);
+    await navigatePage('First page');
+    for (let id = 1; id <= 5; id++) expect(bookCheckbox(`book-${id}`).checked).toBe(true);
+    expect(bookCheckbox('book-6').checked).toBe(false);
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(5);
+    bookCheckbox('book-1').click();
+    await fixture.whenStable();
+    expect(bookCheckbox('book-1').closest('tr')!.classList.contains('selected')).toBe(false);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('7 books selected');
+    await navigatePage('Next page');
+    for (let id = 26; id <= 28; id++) expect(bookCheckbox(`book-${id}`).checked).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    http.expectNone((request) => request.method !== 'GET');
+    http.expectNone('/api/library/books');
+  });
+
+  it('preserves selected book IDs when filtering, sorting, and changing page size', async () => {
+    http.expectOne('/api/library/books').flush(pageBooks);
+    await fixture.whenStable();
+    bookCheckbox('book-1').click();
+    bookCheckbox('book-2').click();
+    await fixture.whenStable();
+    await chooseFilter('genre-filter', 'Mystery');
+    expect(rowIds()).not.toContain('book-1');
+    expect(bookCheckbox('book-2').checked).toBe(true);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('2 books selected');
+    clickHeader('Title');
+    await setPageSize(50);
+    expect(bookCheckbox('book-2').checked).toBe(true);
+    expect(bookCheckbox('book-2').closest('tr')!.classList.contains('selected')).toBe(true);
+    element.querySelector<HTMLButtonElement>('.clear-filters')!.click();
+    await fixture.whenStable();
+    await setPageSize(10);
+    await navigatePage('Last page');
+    expect(bookCheckbox('book-1').checked).toBe(true);
+    expect(bookCheckbox('book-2').checked).toBe(true);
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(2);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('2 books selected');
+  });
+
+  it('selects duplicate titles independently and keeps row navigation available', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http.expectOne('/api/library/books').flush([
+      { ...pageBooks[0], id: 'first-copy', title: 'Same title' },
+      { ...pageBooks[1], id: 'second-copy', title: 'Same title' },
+    ]);
+    await fixture.whenStable();
+    const checkbox = bookCheckbox('first-copy');
+    expect(checkbox.getAttribute('aria-label')).toBe('Select Same title');
+    expect(checkbox.nextElementSibling!.textContent).toBe('Same title');
+    checkbox.click();
+    await fixture.whenStable();
+    expect(checkbox.checked).toBe(true);
+    expect(bookCheckbox('second-copy').checked).toBe(false);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('1 book selected');
+    expect(navigate).not.toHaveBeenCalled();
+    checkbox.closest('tr')!.click();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/library/books', 'first-copy']);
+    checkbox.click();
+    await fixture.whenStable();
+    expect(element.querySelector('.selection-count')).toBeNull();
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(0);
+  });
 
   it('defaults to 25 rows and handles first, previous, next, and last pages without more requests', async () => {
     http.expectOne('/api/library/books').flush(pageBooks);

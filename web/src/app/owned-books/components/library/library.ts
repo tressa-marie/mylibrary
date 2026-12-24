@@ -31,6 +31,12 @@ export class Library implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly books = signal<LibraryBookSummary[]>([]);
+  protected readonly selectedBookIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly searchQuery = signal('');
+  protected readonly activeSearch = computed(() => {
+    const query = this.searchQuery().trim().toLocaleLowerCase();
+    return query.length >= 3 ? query : '';
+  });
   protected readonly readMessage = signal('');
   protected readonly pageSize = signal(25);
   protected readonly pageIndex = signal(0);
@@ -72,16 +78,20 @@ export class Library implements OnInit {
       filter.options.some((option) => !this.appliedFilters()[filter.key].includes(option.value)),
     ),
   );
-  private readonly filteredBooks = computed(() =>
-    this.books().filter(
+  private readonly filteredBooks = computed(() => {
+    const query = this.activeSearch();
+    return this.books().filter(
       (book) =>
+        (!query ||
+          (book.title ?? '').toLocaleLowerCase().includes(query) ||
+          (book.author ?? '').toLocaleLowerCase().includes(query)) &&
         (book.genres.length ? book.genres : ['']).some((genre) =>
           this.appliedFilters().genre.includes(this.filterValue(genre)),
         ) &&
         this.appliedFilters().read.includes(book.isRead ? 'read' : 'unread') &&
         this.appliedFilters().shelf.includes(this.filterValue(book.shelfLocation)),
-    ),
-  );
+    );
+  });
   protected readonly sortField = signal<SortField>('title');
   protected readonly sortDirection = signal<'ascending' | 'descending'>('ascending');
   private readonly collator = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -223,6 +233,11 @@ export class Library implements OnInit {
     this.closeFilter(true);
   }
 
+  protected setSearchQuery(query: string) {
+    this.searchQuery.set(query);
+    this.pageIndex.set(0);
+  }
+
   protected changePageSize(size: number) {
     if (![10, 25, 50].includes(size)) return;
     this.pageSize.set(size);
@@ -231,6 +246,15 @@ export class Library implements OnInit {
 
   protected goToPage(index: number) {
     this.pageIndex.set(Math.max(0, Math.min(index, this.pageCount() - 1)));
+  }
+
+  protected setBookSelected(id: string, checked: boolean) {
+    this.selectedBookIds.update((selected) => {
+      const next = new Set(selected);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   protected openBook(id: string) {

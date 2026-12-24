@@ -16,6 +16,7 @@ h1 {
     serif;
 }
 .library-header p,
+.selection-count,
 .muted {
   color: #625f57;
 }
@@ -46,6 +47,19 @@ button:hover {
 }
 .table-container {
   overflow-x: auto;
+}
+.library-search {
+  margin: 0.5rem 1rem;
+}
+.library-search input {
+  width: 70%;
+  height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #8b9288;
+  border-radius: 0.4rem;
+  background: #fffdf8;
+  color: inherit;
+  font: inherit;
 }
 .filters {
   padding: 0.75rem 1rem;
@@ -274,6 +288,23 @@ tbody th {
 tbody th a {
   text-decoration: none;
 }
+
+.book-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.book-selection {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.2rem 0 0;
+  accent-color: #254d3c;
+  cursor: pointer;
+}
+.selection-count {
+  margin: 0.5rem 1rem;
+}
 td {
   min-width: 8rem;
 }
@@ -283,6 +314,9 @@ tbody tr {
 tbody tr:hover > *,
 tbody tr:focus-within > * {
   background: #f7f4ec;
+}
+tbody tr.selected > * {
+  background: #dcebdc;
 }
 .read-status {
   display: inline-block;

@@ -43,6 +43,16 @@ optional fields on the form. Shelf location is a dropdown loaded from saved
 shelves, showing shelf names, with a **No shelf** option. Stop either
 application with `Ctrl+C` in its terminal.
 
+Search above the library filters to match book titles or authors. Results update
+automatically after three characters, ignoring case and outer spaces. Search
+works across all pages alongside the genre, read status, and shelf filters.
+Clear the search or shorten it below three characters to remove the search filter.
+
+Use the checkbox beside a library title to select the book and highlight its
+row. Selections accumulate across pages and stay checked when sorting, filtering,
+or changing the page size. The selected count includes books on other pages.
+Selection is temporary while the library page is open and has no bulk actions.
+
 Click a library row or its title to open `/library/books/{id}`. The detail page
 loads the saved copy through `GET /api/library/books/{id}` and shows its stored
 metadata and ownership details. Missing values display `-`, and ratings display
