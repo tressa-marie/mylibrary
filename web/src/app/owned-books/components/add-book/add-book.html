@@ -221,6 +221,23 @@
         }
       </mat-form-field>
     }
+    <div>
+      <mat-form-field appearance="outline">
+        <mat-label>Date Added</mat-label>
+        <input
+          matInput
+          id="date-added"
+          name="dateAdded"
+          type="date"
+          required
+          #dateAddedField="ngModel"
+          [(ngModel)]="book.dateAdded"
+        />
+        @if (dateAddedField.invalid && dateAddedField.touched) {
+          <mat-error>Enter the date this book was added.</mat-error>
+        }
+      </mat-form-field>
+    </div>
     <div class="description-field">
       <mat-form-field appearance="outline">
         <mat-label>Description</mat-label>
@@ -306,12 +323,25 @@
     @if (successMessage()) {
       <p role="status">{{ successMessage() }}</p>
     }
-    <button
-      mat-flat-button
-      type="submit"
-      [disabled]="loading() || saving() || (!!editId() && !editLoaded())"
-    >
-      {{ editId() ? (saving() ? 'Saving…' : 'Save') : saving() ? 'Adding…' : 'Add Book' }}
-    </button>
+    <div class="form-actions">
+      <button
+        mat-flat-button
+        type="submit"
+        [disabled]="loading() || saving() || deleting() || (!!editId() && !editLoaded())"
+      >
+        {{ editId() ? (saving() ? 'Saving…' : 'Save') : saving() ? 'Adding…' : 'Add Book' }}
+      </button>
+      @if (editId()) {
+        <button
+          mat-flat-button
+          type="button"
+          class="delete-book"
+          [disabled]="loading() || saving() || deleting() || !editLoaded()"
+          (click)="deleteBook()"
+        >
+          Delete Book
+        </button>
+      }
+    </div>
   </form>
 </div>

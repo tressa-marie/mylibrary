@@ -13,6 +13,7 @@ export interface CreateOwnedBookRequest {
   bookCost?: number | null;
   dateAcquired?: string | null;
   dateRead?: string | null;
+  dateAdded?: string;
   rating: number | null;
   purchaseLocation: string | null;
   shelfLocation: string | null;
@@ -45,4 +46,5 @@ export type LibraryBookSummary = Pick<
   | 'pageCount'
   | 'dateRead'
   | 'dateAcquired'
+  | 'dateAdded'
 >;

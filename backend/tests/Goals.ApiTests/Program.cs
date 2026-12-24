@@ -46,6 +46,18 @@ foreach (var type in Enum.GetValues<GoalType>())
         $"Incorrect outside-library validation for {type}.");
 }
 Console.WriteLine("PASS: goal request validation.");
+var originalDateAdded = new DateOnly(2025, 6, 15);
+var dateAddedBook = new CreateOwnedBookRequest { Title = "Dated book", DateAdded = originalDateAdded }.ToEntity();
+Check(dateAddedBook.DateAdded == originalDateAdded, "Date Added was not copied on create.");
+var createdAt = dateAddedBook.CreatedAtUtc;
+new CreateOwnedBookRequest { Title = "Edited dated book" }.ApplyTo(dateAddedBook);
+Check(dateAddedBook.DateAdded == originalDateAdded, "Omitting Date Added on edit replaced the saved date.");
+new CreateOwnedBookRequest { Title = "Edited dated book", DateAdded = new DateOnly(2024, 2, 29) }.ApplyTo(dateAddedBook);
+Check(dateAddedBook.DateAdded == new DateOnly(2024, 2, 29) && dateAddedBook.CreatedAtUtc == createdAt,
+    "Changing Date Added must preserve the creation timestamp.");
+Check(new CreateOwnedBookRequest { Title = "Default dated book" }.ToEntity().DateAdded == DateOnly.FromDateTime(DateTime.UtcNow),
+    "Missing Date Added on create must default to today.");
+Console.WriteLine("PASS: Date Added create defaults and edit preservation.");
 if (args.Contains("--validation-only")) return;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -82,7 +94,25 @@ try
             INSERT INTO "Goals" ("Id", "StartDate", "EndDate", "GoalType", "Num")
             VALUES ({legacyId}, {new DateOnly(2026, 1, 1)}, {new DateOnly(2026, 12, 31)}, 'BookCount', 12)
             """);
+        var legacyBookId = Guid.NewGuid();
+        var legacyWorkId = Guid.NewGuid();
+        var legacyEditionId = Guid.NewGuid();
+        var legacyCreatedAt = new DateTimeOffset(2025, 6, 15, 23, 30, 0, TimeSpan.Zero);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Books" ("Id", "Title", "Author", "Genres")
+            VALUES ({legacyWorkId}, 'Legacy dated book', '', ARRAY[]::text[]);
+            INSERT INTO "Editions" ("Id", "BookId") VALUES ({legacyEditionId}, {legacyWorkId});
+            INSERT INTO "OwnedBooks" ("Id", "EditionId", "IsRead", "CreatedAtUtc")
+            VALUES ({legacyBookId}, {legacyEditionId}, false, {legacyCreatedAt});
+            """);
+        // Verify that backfilling uses UTC even when the database session uses another zone.
+        await db.Database.OpenConnectionAsync();
+        await db.Database.ExecuteSqlRawAsync("SET TIME ZONE 'Pacific/Auckland'");
         await db.Database.MigrateAsync();
+        var legacyBook = await db.OwnedBooks.SingleAsync(x => x.Id == legacyBookId);
+        Check(legacyBook.DateAdded == new DateOnly(2025, 6, 15) && legacyBook.CreatedAtUtc == legacyCreatedAt,
+            "Date Added migration did not preserve the original UTC creation date.");
+        db.OwnedBooks.Remove(legacyBook);
         var legacyGoal = await db.Goals.SingleAsync(x => x.Id == legacyId);
         Check(!legacyGoal.IncludeNonLibraryBooks && legacyGoal.Num == 12 && legacyGoal.CompletedCount is null, "Migration did not preserve existing goals with automatic progress.");
         db.Goals.Remove(legacyGoal);
@@ -106,14 +136,33 @@ try
         "Isolated test library must be empty before adding progress data.");
     var progressBook = await Request(HttpMethod.Post, "/api/library/books", new {
         title = "Progress data", pageCount = 321, isRead = true,
-        dateRead = "2026-01-15", dateAcquired = "2026-01-01"
+        dateRead = "2026-01-15", dateAcquired = "2026-01-01", dateAdded = "2025-06-15"
     }, HttpStatusCode.Created);
     var summaries = (await Request(HttpMethod.Get, "/api/library/books", null, HttpStatusCode.OK))!.AsArray();
     Check(summaries.Count == 1, $"One POST should create exactly one library copy; got {summaries.Count}.");
     var summary = summaries.Single(x => x!["id"]!.GetValue<Guid>() == progressBook!["id"]!.GetValue<Guid>())!;
     Check(summary["pageCount"]!.GetValue<int>() == 321
         && summary["dateRead"]!.GetValue<string>() == "2026-01-15"
-        && summary["dateAcquired"]!.GetValue<string>() == "2026-01-01", "Library summary is missing goal progress data.");
+        && summary["dateAcquired"]!.GetValue<string>() == "2026-01-01"
+        && summary["dateAdded"]!.GetValue<string>() == "2025-06-15", "Library summary is missing book tracking data.");
+    var progressPath = $"/api/library/books/{progressBook!["id"]}";
+    var datedBook = await Request(HttpMethod.Get, progressPath, null, HttpStatusCode.OK);
+    Check(datedBook!["dateAdded"]!.GetValue<string>() == "2025-06-15", "Date Added did not persist after create.");
+    var editedDatedBook = await Request(HttpMethod.Put, progressPath, new {
+        title = "Progress data", pageCount = 321, isRead = true,
+        dateRead = "2026-01-15", dateAcquired = "2026-01-01", dateAdded = "2024-02-29"
+    }, HttpStatusCode.OK);
+    Check(editedDatedBook!["dateAdded"]!.GetValue<string>() == "2024-02-29"
+        && editedDatedBook["createdAtUtc"]!.GetValue<string>() == datedBook["createdAtUtc"]!.GetValue<string>(),
+        "Editing Date Added changed the creation timestamp or lost the chosen date.");
+    await Request(HttpMethod.Put, progressPath, new {
+        title = "Progress data", pageCount = 321, isRead = true,
+        dateRead = "2026-01-15", dateAcquired = "2026-01-01"
+    }, HttpStatusCode.OK);
+    datedBook = await Request(HttpMethod.Get, progressPath, null, HttpStatusCode.OK);
+    Check(datedBook!["dateAdded"]!.GetValue<string>() == "2024-02-29", "Omitting Date Added on update reset the saved date.");
+    await Request(HttpMethod.Put, progressPath, new { title = "Invalid date", dateAdded = "2025-02-30" }, HttpStatusCode.BadRequest);
+    Console.WriteLine("PASS: Date Added migration backfill and API create/update persistence.");
     Guid unreadId;
     using (var scope = app.Services.CreateScope())
     {
@@ -162,6 +211,8 @@ try
     var duplicateIsbnBook = await Request(HttpMethod.Post, "/api/library/books", new {
         title = "Another edition", isbn = "9781784702861"
     }, HttpStatusCode.Created);
+    // Compare database reads at PostgreSQL's timestamp precision.
+    duplicateTitleBook = await Request(HttpMethod.Get, $"/api/library/books/{duplicateTitleBook!["id"]}", null, HttpStatusCode.OK);
     var countBeforeDuplicateCheck = (await Request(HttpMethod.Get, "/api/library/books", null, HttpStatusCode.OK))!.AsArray().Count;
     var titleMatches = (await Request(HttpMethod.Get, "/api/library/books/duplicates?title=%20DUPLICATE%20TITLE%20", null, HttpStatusCode.OK))!.AsArray();
     Check(titleMatches.Count == 1 && JsonNode.DeepEquals(titleMatches[0], duplicateTitleBook), "Title matching must ignore case/outer spaces and return the full saved book.");
@@ -175,13 +226,35 @@ try
         "Duplicate checks must not change the library.");
     var additionalCopy = await Request(HttpMethod.Post, "/api/library/books", new { title = "Duplicate title", isbn = "123456789X" }, HttpStatusCode.Created);
     Check(additionalCopy!["id"]!.GetValue<Guid>() != duplicateTitleBook!["id"]!.GetValue<Guid>(), "Adding anyway must create a separate owned copy.");
+    Guid sharedCopyId;
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
-        var fixtureIds = new[] { duplicateTitleBook!["id"]!.GetValue<Guid>(), duplicateIsbnBook!["id"]!.GetValue<Guid>(), additionalCopy["id"]!.GetValue<Guid>() };
-        db.OwnedBooks.RemoveRange(await db.OwnedBooks.Where(book => fixtureIds.Contains(book.Id)).ToArrayAsync());
+        var originalId = duplicateTitleBook!["id"]!.GetValue<Guid>();
+        var original = await db.OwnedBooks.Include(x => x.EditionDetails).SingleAsync(x => x.Id == originalId);
+        var sharedCopy = new OwnedBook { EditionDetails = original.EditionDetails };
+        db.OwnedBooks.Add(sharedCopy);
         await db.SaveChangesAsync();
+        sharedCopyId = sharedCopy.Id;
     }
+    var deletedPath = $"/api/library/books/{duplicateTitleBook!["id"]}";
+    await Request(HttpMethod.Delete, deletedPath, null, HttpStatusCode.NoContent);
+    await Request(HttpMethod.Get, deletedPath, null, HttpStatusCode.NotFound);
+    await Request(HttpMethod.Delete, deletedPath, null, HttpStatusCode.NotFound);
+    var remainingCopy = await Request(HttpMethod.Get, $"/api/library/books/{sharedCopyId}", null, HttpStatusCode.OK);
+    Check(remainingCopy!["title"]!.GetValue<string>() == "Duplicate title"
+        && remainingCopy["editionId"]!.GetValue<Guid>() == duplicateTitleBook["editionId"]!.GetValue<Guid>(),
+        "Deleting one owned copy must preserve shared edition and book metadata.");
+    Check(!(await Request(HttpMethod.Get, "/api/library/books", null, HttpStatusCode.OK))!.AsArray()
+        .Any(book => book!["id"]!.GetValue<Guid>() == duplicateTitleBook["id"]!.GetValue<Guid>()),
+        "Deleted books must disappear from the library list.");
+    foreach (var path in new[] { $"/api/owned-books/{sharedCopyId}", $"/api/library/books/{additionalCopy["id"]}", $"/api/library/books/{duplicateIsbnBook!["id"]}" })
+    {
+        await Request(HttpMethod.Delete, path, null, HttpStatusCode.NoContent);
+        await Request(HttpMethod.Get, path, null, HttpStatusCode.NotFound);
+    }
+    await Request(HttpMethod.Delete, $"/api/library/books/{Guid.NewGuid()}", null, HttpStatusCode.NotFound);
+    Console.WriteLine("PASS: book deletion, missing records, library refresh, and shared-copy metadata preservation.");
     Console.WriteLine("PASS: duplicate title/ISBN matching, full book details, read-only checks, and explicit additional-copy creation.");
     if (args.Contains("--books-only"))
     {

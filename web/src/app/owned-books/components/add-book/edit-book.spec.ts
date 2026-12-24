@@ -7,6 +7,9 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { routes } from '../../../app.routes';
 import { SavedOwnedBook } from '../../models/owned-book-api';
+import { MatDialog } from '@angular/material/dialog';
+import { OwnedBookService } from '../../services/owned-book.service';
+import { firstValueFrom } from 'rxjs';
 
 describe('Edit library book', () => {
   let http: HttpTestingController;
@@ -31,6 +34,7 @@ describe('Edit library book', () => {
     bookCost: 12.99,
     dateAcquired: '2026-01-01',
     dateRead: '2026-02-01',
+    dateAdded: '2026-03-04',
     rating: 4.5,
     purchaseLocation: 'Bookshop',
     shelfId: 'shelf-1',
@@ -67,6 +71,101 @@ describe('Edit library book', () => {
     harness = await RouterTestingHarness.create();
   });
   afterEach(() => http.verify());
+
+  const deleteButton = () => element().querySelector<HTMLButtonElement>('.form-actions .delete-book')!;
+  const deleteDialog = () => document.querySelector<HTMLElement>('app-delete-book-dialog');
+  function dialogButton(text: string) {
+    return Array.from(deleteDialog()!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === text)!;
+  }
+  async function closeConfirmation(text: string) {
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    dialogButton(text).click();
+    await closed;
+    await harness.fixture.whenStable();
+  }
+
+  it('cancels deletion and keeps unsaved edits on the edit page', async () => {
+    await openEdit();
+    await enterTitle('Unsaved title');
+    deleteButton().click();
+    await harness.fixture.whenStable();
+    expect(deleteDialog()!.textContent).toContain('Are you sure?');
+    expect(deleteDialog()!.textContent).toContain('Unsaved title');
+    http.expectNone((request) => request.method === 'DELETE');
+    await closeConfirmation('Cancel');
+    expect(deleteDialog()).toBeNull();
+    expect(TestBed.inject(Router).url).toBe(url);
+    expect(element().querySelector<HTMLInputElement>('#title')!.value).toBe('Unsaved title');
+    expect(deleteButton().disabled).toBe(false);
+    http.expectNone((request) => request.method === 'DELETE' || request.method === 'PUT');
+  });
+
+  it('deletes exactly once after confirmation and returns to the updated library', async () => {
+    const service = TestBed.inject(OwnedBookService);
+    service.list().subscribe();
+    http.expectOne('/api/library/books').flush([saved]);
+    await openEdit();
+    expect(deleteButton().textContent?.trim()).toBe('Delete Book');
+    expect(deleteButton().previousElementSibling).toBe(saveButton());
+    deleteButton().click();
+    deleteButton().click();
+    await harness.fixture.whenStable();
+    expect(document.querySelectorAll('app-delete-book-dialog').length).toBe(1);
+    http.expectNone((request) => request.method === 'DELETE');
+    await closeConfirmation("Yes, I'm sure");
+    const request = http.expectOne(`/api/library/books/${id}`);
+    expect(request.request.method).toBe('DELETE');
+    expect(service.totalBooks()).toBe(1);
+    expect(saveButton().disabled).toBe(true);
+    expect(deleteButton().disabled).toBe(true);
+    expect(TestBed.inject(Router).url).toBe(url);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/');
+    expect(service.totalBooks()).toBe(0);
+    http.expectOne('/api/library/books').flush([]);
+    await harness.fixture.whenStable();
+    expect(deleteDialog()).toBeNull();
+  });
+
+  it('dismisses confirmation without deleting', async () => {
+    await openEdit();
+    deleteButton().click();
+    await harness.fixture.whenStable();
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    TestBed.inject(MatDialog).closeAll();
+    await closed;
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(url);
+    expect(deleteDialog()).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+    http.expectNone((request) => request.method === 'DELETE');
+  });
+
+  it('keeps the edit page and permits retry after deletion fails', async () => {
+    await openEdit();
+    await enterTitle('Unsaved title');
+    deleteButton().click();
+    await harness.fixture.whenStable();
+    await closeConfirmation("Yes, I'm sure");
+    http.expectOne(`/api/library/books/${id}`).flush({}, { status: 503, statusText: 'Unavailable' });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(url);
+    expect(element().textContent).toContain('Your book could not be deleted. Please try again.');
+    expect(element().querySelector<HTMLInputElement>('#title')!.value).toBe('Unsaved title');
+    expect(saveButton().disabled).toBe(false);
+    deleteButton().click();
+    await harness.fixture.whenStable();
+    await closeConfirmation("Yes, I'm sure");
+    const request = http.expectOne(`/api/library/books/${id}`);
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await harness.fixture.whenStable();
+    http.expectOne('/api/library/books').flush([]);
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
 
   it('opens the edit form directly from the library row pencil without navigating to details', async () => {
     await harness.navigateByUrl('/');
@@ -114,6 +213,7 @@ describe('Edit library book', () => {
       edition: 'First',
       format: 'Paperback',
       'page-count': '240',
+      'date-added': '2026-03-04',
     };
     for (const [field, value] of Object.entries(fields)) {
       expect(element().querySelector<HTMLInputElement>(`#${field}`)!.value).toBe(value);
@@ -154,6 +254,20 @@ describe('Edit library book', () => {
     http.expectOne(`/api/library/books/${id}`).flush({ ...saved, title: 'Edited Title' });
     harness.detectChanges();
     expect(element().querySelector('h1')!.textContent).toBe('Edited Title');
+  });
+
+  it('saves a changed Date Added without replacing it with today', async () => {
+    await openEdit();
+    const input = element().querySelector<HTMLInputElement>('#date-added')!;
+    input.value = '2025-12-31';
+    input.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+    saveButton().click();
+    const request = http.expectOne(`/api/library/books/${id}`);
+    expect(request.request.body.dateAdded).toBe('2025-12-31');
+    request.flush({}, { status: 503, statusText: 'Unavailable' });
+    await harness.fixture.whenStable();
+    expect(input.value).toBe('2025-12-31');
   });
 
   for (const target of ['unchanged', 'is-read', 'is-dnf']) {
@@ -238,6 +352,7 @@ describe('Edit library book', () => {
     await harness.fixture.whenStable();
     expect(element().textContent).toContain('This book could not be found');
     expect(saveButton().disabled).toBe(true);
+    expect(deleteButton().disabled).toBe(true);
     saveButton().click();
     http.expectNone((req) => req.method === 'PUT' || req.method === 'POST');
   });

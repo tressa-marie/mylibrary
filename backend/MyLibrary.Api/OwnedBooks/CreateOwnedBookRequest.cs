@@ -19,6 +19,7 @@ public sealed class CreateOwnedBookRequest
     public decimal? BookCost { get; set; }
     public DateOnly? DateAcquired { get; set; }
     public DateOnly? DateRead { get; set; }
+    public DateOnly? DateAdded { get; set; }
     public string? PurchaseLocation { get; set; }
     public string? ShelfLocation { get; set; }
     public Guid? ShelfId { get; set; }
@@ -56,6 +57,7 @@ public sealed class CreateOwnedBookRequest
         book.BookCost = BookCost;
         book.DateAcquired = DateAcquired;
         book.DateRead = DateRead;
+        book.DateAdded = DateAdded ?? book.DateAdded;
         book.PurchaseLocation = Optional(PurchaseLocation);
         book.ShelfLocation = Optional(ShelfLocation);
         book.ShelfId = ShelfId;

@@ -17,6 +17,7 @@ import { CreateOwnedBookRequest } from '../../models/owned-book-api';
 import { Shelf, ShelfService } from '../../../shelves/shelf.service';
 import { GENRE_OPTIONS, GenreColor } from '../../../shared/genre-color';
 import { DuplicateBookDialog } from './duplicate-book-dialog';
+import { DeleteBookDialog } from './delete-book-dialog';
 
 @Component({
   selector: 'app-add-book',
@@ -57,6 +58,7 @@ export class AddBook implements OnInit {
   readonly shelfState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly deleting = signal(false);
   readonly successMessage = signal('');
   readonly errorMessage = signal('');
   readonly validationErrors = signal<string[]>([]);
@@ -122,6 +124,7 @@ export class AddBook implements OnInit {
       .subscribe({
         next: (saved) => {
           this.book = {
+            dateAdded: saved.dateAdded ?? saved.createdAtUtc.slice(0, 10),
             title: saved.title,
             author: saved.author ?? '',
             description: saved.description ?? '',
@@ -175,6 +178,36 @@ export class AddBook implements OnInit {
       });
   }
 
+  deleteBook() {
+    const id = this.editId();
+    if (!id || !this.editLoaded() || this.loading() || this.saving() || this.deleting()) return;
+    const confirmation = this.dialog.open(DeleteBookDialog, {
+      data: this.book.title,
+      width: '440px',
+      maxWidth: 'calc(100vw - 32px)',
+      ariaDescribedBy: 'delete-book-explanation',
+    });
+    this.deleting.set(true);
+    confirmation.afterClosed()
+      .pipe(
+        switchMap((confirmed) => {
+          if (confirmed !== true) return EMPTY;
+          this.errorMessage.set('');
+          this.validationErrors.set([]);
+          return this.ownedBookService.delete(id);
+        }),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.deleting.set(false);
+          confirmation.close();
+        }),
+      )
+      .subscribe({
+        next: () => void this.router.navigate(['/']),
+        error: () => this.errorMessage.set('Your book could not be deleted. Please try again.'),
+      });
+  }
+
   setRead(checked: boolean) {
     this.isRead = checked;
     this.isDnf = false;
@@ -218,7 +251,7 @@ export class AddBook implements OnInit {
   }
 
   addBook(form: NgForm) {
-    if (this.loading() || this.saving() || (this.editId() && !this.editLoaded())) return;
+    if (this.loading() || this.saving() || this.deleting() || (this.editId() && !this.editLoaded())) return;
     this.successMessage.set('');
     this.errorMessage.set('');
     this.validationErrors.set([]);
@@ -247,6 +280,7 @@ export class AddBook implements OnInit {
       isDnf: this.isDnf,
       rating: this.isRead ? this.book.rating : null,
       purchaseLocation: optional(this.book.purchaseLocation),
+      dateAdded: this.book.dateAdded,
       shelfId: this.book.shelfId,
       // Keep the existing library and details location label populated.
       shelfLocation: shelf

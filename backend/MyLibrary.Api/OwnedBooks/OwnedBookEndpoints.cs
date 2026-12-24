@@ -103,6 +103,23 @@ public static class OwnedBookEndpoints
                     detail: "Your book could not be updated. Please try again.");
             }
         });
+        group.MapDelete("/{id:guid}", async (Guid id, LibraryDbContext db, CancellationToken ct) =>
+        {
+            var book = await db.OwnedBooks.SingleOrDefaultAsync(x => x.Id == id, ct);
+            if (book is null) return Results.NotFound();
+            db.OwnedBooks.Remove(book);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return Results.NoContent();
+            }
+            catch (DbUpdateException ex)
+            {
+                app.Logger.LogError(ex, "Could not delete an owned book.");
+                return Results.Problem(statusCode: 500, title: "Unable to delete book",
+                    detail: "Your book could not be deleted. Please try again.");
+            }
+        });
         group.MapGet("/{id:guid}", async (Guid id, LibraryDbContext db, CancellationToken ct) =>
         {
             var book = await LibraryBooks(db).SingleOrDefaultAsync(book => book.Id == id, ct);
@@ -114,7 +131,8 @@ public static class OwnedBookEndpoints
                     book.Id, book.EditionDetails.Book.Title, book.EditionDetails.Book.Author,
                     book.EditionDetails.Book.Genres, book.IsRead, book.Rating,
                     book.ShelfId, book.ShelfLocation, book.EditionDetails.Book.AuthorGender,
-                    book.IsDnf, book.WantToSell, book.BookCost, book.DateAcquired, book.DateRead, book.EditionDetails.PageCount))
+                    book.IsDnf, book.WantToSell, book.BookCost, book.DateAcquired, book.DateRead, book.EditionDetails.PageCount,
+                    book.DateAdded))
                 .ToArrayAsync(ct)));
     }
 }

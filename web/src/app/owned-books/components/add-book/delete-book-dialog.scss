@@ -1,0 +1,5 @@
+@use '@angular/material' as mat;
+
+.delete-book {
+  @include mat.button-overrides((filled-container-color: #ba1a1a, filled-label-text-color: #ffffff));
+}

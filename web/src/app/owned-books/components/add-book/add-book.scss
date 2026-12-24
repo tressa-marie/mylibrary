@@ -81,6 +81,16 @@ textarea {
   resize: vertical;
 }
 
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.delete-book {
+  @include mat.button-overrides((filled-container-color: #ba1a1a, filled-label-text-color: #ffffff));
+}
+
 @media (max-width: 40rem) {
   .add-book-layout {
     grid-template-columns: minmax(0, 1fr);

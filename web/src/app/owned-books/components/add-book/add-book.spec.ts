@@ -138,6 +138,36 @@ describe('Add book saving', () => {
     }
   }
 
+  it('defaults Date Added to the local date, saves a chosen date, and resets it for the next book', async () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#date-added');
+    expect(input.value).toBe(today);
+    expect(fixture.nativeElement.querySelector('.delete-book')).toBeNull();
+    await enterTitle('Dated book');
+    input.value = '2025-06-15';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    submit();
+    const request = http.expectOne('/api/library/books');
+    expect(request.request.body.dateAdded).toBe('2025-06-15');
+    request.flush({ ...request.request.body, id: 'saved-id' });
+    await fixture.whenStable();
+    expect(input.value).toBe(today);
+  });
+
+  it('requires Date Added before saving', async () => {
+    await enterTitle('Dated book');
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#date-added');
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    submit();
+    http.expectNone((request) => request.method === 'POST');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Enter the date this book was added.');
+  });
+
   const existingBook = {
     id: 'existing-id',
     title: 'Existing title',

@@ -39,6 +39,12 @@ export class OwnedBookService {
     return this.http.put<SavedOwnedBook>(`/api/library/books/${encodeURIComponent(id)}`, book);
   }
 
+  delete(id: string) {
+    return this.http
+      .delete<void>(`/api/library/books/${encodeURIComponent(id)}`)
+      .pipe(tap(() => this.bookCount.update((count) => (count === null ? null : Math.max(0, count - 1)))));
+  }
+
   markRead(id: string, rating?: number) {
     const now = new Date();
     const dateRead = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;

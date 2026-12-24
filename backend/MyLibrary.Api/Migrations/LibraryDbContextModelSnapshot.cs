@@ -193,6 +193,9 @@ namespace MyLibrary.Api.Migrations
                     b.Property<DateOnly?>("DateAcquired")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly>("DateAdded")
+                        .HasColumnType("date");
+
                     b.Property<DateOnly?>("DateRead")
                         .HasColumnType("date");
 

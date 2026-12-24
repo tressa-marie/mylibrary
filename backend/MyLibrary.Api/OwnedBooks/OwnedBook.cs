@@ -29,6 +29,7 @@ public sealed class OwnedBook
     public decimal? BookCost { get; set; }
     public DateOnly? DateAcquired { get; set; }
     public DateOnly? DateRead { get; set; }
+    public DateOnly DateAdded { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
 
     public string? PurchaseLocation { get; set; }
     public string? ShelfLocation { get; set; }

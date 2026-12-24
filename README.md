@@ -51,6 +51,18 @@ The **Edit Book** button opens `/library/books/{id}/edit` with the saved values
 prefilled in the Add Book form. **Save** sends a PUT request and returns to the
 updated detail page. Failed saves keep the entered values available for retry.
 
+The edit form also has a red **Delete Book** button beside **Save**. Confirming
+with **Yes, I'm sure** deletes that library copy and returns to the library.
+**Cancel** closes the popup and preserves the edit form. Failed deletions leave
+the form available for retry.
+
+The Add Book form defaults **Date Added** to today's local date. This date is
+stored on the owned book and can be changed in either the add or edit form.
+Editing keeps the saved date. The `AddOwnedBookDateAdded` database migration
+backfills existing books from the UTC date of `CreatedAtUtc`. Apply this migration
+to the production database before deploying the updated API; production startup
+does not apply migrations automatically.
+
 Before adding a new book, the form checks `/api/library/books/duplicates` for
 the same title (ignoring case and outer spaces) or ISBN (ignoring spaces and
 hyphens). A match opens an "Are you sure?" dialog with the existing book's
