@@ -51,7 +51,15 @@ Clear the search or shorten it below three characters to remove the search filte
 Use the checkbox beside a library title to select the book and highlight its
 row. Selections accumulate across pages and stay checked when sorting, filtering,
 or changing the page size. The selected count includes books on other pages.
-Selection is temporary while the library page is open and has no bulk actions.
+Selection is temporary while the library page is open. The move icon opens a
+destination shelf picker for all selected books, including selections on other
+pages or hidden by search and filters. The trash icon opens a confirmation popup
+with **Yes, I'm sure** and **Cancel**. Successful moves and deletions update the
+table and clear the affected selection. Cancelling or a failed request preserves
+the selection. Each bulk request is atomic and rejects missing books without
+partially moving or deleting the remaining books.
+The X beside the trash icon deselects all books, including selections on other
+pages or hidden by search and filters.
 
 Click a library row or its title to open `/library/books/{id}`. The detail page
 loads the saved copy through `GET /api/library/books/{id}` and shows its stored

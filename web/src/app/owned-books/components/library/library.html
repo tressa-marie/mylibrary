@@ -1,4 +1,4 @@
-<section aria-labelledby="library-title">
+<section #libraryPage aria-labelledby="library-title" tabindex="-1">
   <header class="library-header">
     <div>
       <h1 id="library-title">My Library</h1>
@@ -34,6 +34,56 @@
             [ngModel]="searchQuery()"
             (ngModelChange)="setSearchQuery($event)"
           />
+          @if (selectedBookIds().size) {
+            <div class="selection-actions" role="group" aria-label="Selected book actions">
+              <button
+                #moveSelectedButton
+                type="button"
+                aria-label="Move selected books"
+                title="Move selected books"
+                (click)="
+                  selectionDialog.open('move', selectedBookIds(), moveSelectedButton, libraryPage)
+                "
+              >
+                <img src="assets/icons/move_item.svg" width="24" height="24" alt="" />
+              </button>
+              <button
+                #deleteSelectedButton
+                type="button"
+                aria-label="Delete selected books"
+                title="Delete selected books"
+                (click)="
+                  selectionDialog.open(
+                    'delete',
+                    selectedBookIds(),
+                    deleteSelectedButton,
+                    libraryPage
+                  )
+                "
+              >
+                <img src="assets/icons/delete.svg" width="24" height="24" alt="" />
+              </button>
+              <button
+                type="button"
+                aria-label="Deselect all books"
+                title="Deselect all books"
+                (click)="clearBookSelection()"
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.25"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+          }
         </div>
         <section class="filters" aria-label="Library filters">
           <div class="filter-controls">
@@ -181,17 +231,18 @@
             <tbody>
               @for (book of pagedBooks(); track book.id) {
                 <tr [class.selected]="selectedBookIds().has(book.id)" (click)="openBook(book.id)">
-                  <th scope="row">
+                  <th class="title-cell" scope="row">
                     <div class="book-title">
-                      <input
-                        #selectionCheckbox
-                        class="book-selection"
-                        type="checkbox"
-                        [attr.aria-label]="'Select ' + (book.title || 'untitled book')"
-                        [checked]="selectedBookIds().has(book.id)"
-                        (click)="$event.stopPropagation()"
-                        (change)="setBookSelected(book.id, selectionCheckbox.checked)"
-                      />
+                      <label class="book-selection-target" (click)="$event.stopPropagation()">
+                        <input
+                          #selectionCheckbox
+                          class="book-selection"
+                          type="checkbox"
+                          [attr.aria-label]="'Select ' + (book.title || 'untitled book')"
+                          [checked]="selectedBookIds().has(book.id)"
+                          (change)="setBookSelected(book.id, selectionCheckbox.checked)"
+                        />
+                      </label>
                       <a
                         [routerLink]="['/library/books', book.id]"
                         (click)="$event.stopPropagation()"
@@ -365,3 +416,4 @@
   }
 </section>
 <app-mark-read-dialog #readDialog (saved)="onBookRead($event)" />
+<app-selected-books-dialog #selectionDialog (completed)="onSelectionCompleted($event)" />

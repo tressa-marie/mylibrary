@@ -15,6 +15,7 @@ import { LibraryBookSummary, SavedOwnedBook } from '../../models/owned-book-api'
 import { OwnedBookService } from '../../services/owned-book.service';
 import { GenreColor } from '../../../shared/genre-color';
 import { MarkReadDialog } from './mark-read-dialog';
+import { SelectedBooksDialog, SelectedBooksChange } from './selected-books-dialog';
 
 type SortField = 'title' | 'author' | 'shelfLocation' | 'rating';
 type FilterKey = 'genre' | 'read' | 'shelf';
@@ -22,7 +23,7 @@ type FilterSelections = Record<FilterKey, string[]>;
 
 @Component({
   selector: 'app-library',
-  imports: [RouterLink, FormsModule, GenreColor, MarkReadDialog],
+  imports: [RouterLink, FormsModule, GenreColor, MarkReadDialog, SelectedBooksDialog],
   templateUrl: './library.html',
   styleUrl: './library.scss',
 })
@@ -145,6 +146,48 @@ export class Library implements OnInit {
     this.readMessage.set(`${saved.title || 'Your book'} was marked as read.`);
   }
 
+  protected onSelectionCompleted(change: SelectedBooksChange) {
+    const ids = new Set(change.bookIds);
+    const includedAll = new Set(
+      this.filters()
+        .filter((filter) =>
+          filter.options.every((option) =>
+            this.appliedFilters()[filter.key].includes(option.value),
+          ),
+        )
+        .map((filter) => filter.key),
+    );
+    this.books.update((books) =>
+      change.action === 'delete'
+        ? books.filter((book) => !ids.has(book.id))
+        : books.map((book) =>
+            ids.has(book.id)
+              ? { ...book, shelfId: change.shelfId, shelfLocation: change.shelfLocation }
+              : book,
+          ),
+    );
+    this.appliedFilters.update((previous) => {
+      const next = { ...previous };
+      for (const filter of this.filters()) {
+        const available = filter.options.map((option) => option.value);
+        next[filter.key] = includedAll.has(filter.key)
+          ? available
+          : previous[filter.key].filter((value) => available.includes(value));
+      }
+      return next;
+    });
+    this.selectedBookIds.update((selected) => new Set([...selected].filter((id) => !ids.has(id))));
+    this.pageIndex.set(Math.min(this.pageIndex(), this.pageCount() - 1));
+    const count = change.action === 'delete' ? change.deletedBookCount : change.movedBookCount;
+    this.readMessage.set(
+      `${count} ${count === 1 ? 'book' : 'books'} ${
+        change.action === 'delete'
+          ? 'deleted from your library'
+          : `moved to ${change.shelfLocation}`
+      }.`,
+    );
+  }
+
   private filterValue(value: string | null | undefined) {
     return value?.trim().toLocaleLowerCase() || '';
   }
@@ -246,6 +289,11 @@ export class Library implements OnInit {
 
   protected goToPage(index: number) {
     this.pageIndex.set(Math.max(0, Math.min(index, this.pageCount() - 1)));
+  }
+
+  protected clearBookSelection() {
+    this.selectedBookIds.set(new Set());
+    this.element.nativeElement.querySelector<HTMLInputElement>('#library-search')?.focus();
   }
 
   protected setBookSelected(id: string, checked: boolean) {

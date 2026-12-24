@@ -19,12 +19,13 @@ describe('Library', () => {
     fixture = TestBed.createComponent(Library);
     fixture.detectChanges();
     element = fixture.nativeElement;
-    const dialog = element.querySelector<HTMLDialogElement>('app-mark-read-dialog dialog')!;
-    dialog.showModal = () => dialog.setAttribute('open', '');
-    dialog.close = () => {
-      dialog.removeAttribute('open');
-      dialog.dispatchEvent(new Event('close'));
-    };
+    for (const dialog of element.querySelectorAll('dialog')) {
+      dialog.showModal = () => dialog.setAttribute('open', '');
+      dialog.close = () => {
+        dialog.removeAttribute('open');
+        dialog.dispatchEvent(new Event('close'));
+      };
+    }
   });
   afterEach(() => http.verify());
 
@@ -273,6 +274,7 @@ describe('Library', () => {
     expect(element.querySelector('.selection-count')!.textContent).toContain('5 books selected');
     await navigatePage('Next page');
     expect(element.querySelectorAll('tbody tr.selected').length).toBe(0);
+    expect(element.querySelectorAll('.selection-actions button').length).toBe(3);
     for (let id = 26; id <= 28; id++) bookCheckbox(`book-${id}`).click();
     await fixture.whenStable();
     expect(element.querySelector('.selection-count')!.textContent).toContain('8 books selected');
@@ -287,6 +289,18 @@ describe('Library', () => {
     expect(element.querySelector('.selection-count')!.textContent).toContain('7 books selected');
     await navigatePage('Next page');
     for (let id = 26; id <= 28; id++) expect(bookCheckbox(`book-${id}`).checked).toBe(true);
+    await searchLibrary('Book 056');
+    element.querySelector<HTMLButtonElement>('[aria-label="Deselect all books"]')!.click();
+    await fixture.whenStable();
+    expect(element.querySelector('.selection-actions')).toBeNull();
+    expect(element.querySelector('.selection-count')).toBeNull();
+    expect(element.querySelectorAll('tbody tr.selected').length).toBe(0);
+    expect(element.querySelector<HTMLInputElement>('#library-search')!.value).toBe('Book 056');
+    expect(document.activeElement?.id).toBe('library-search');
+    await searchLibrary('');
+    for (let id = 1; id <= 5; id++) expect(bookCheckbox(`book-${id}`).checked).toBe(false);
+    await navigatePage('Next page');
+    for (let id = 26; id <= 28; id++) expect(bookCheckbox(`book-${id}`).checked).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
     http.expectNone((request) => request.method !== 'GET');
     http.expectNone('/api/library/books');
@@ -316,6 +330,29 @@ describe('Library', () => {
     expect(element.querySelector('.selection-count')!.textContent).toContain('2 books selected');
   });
 
+  it('toggles selection from the space around a checkbox without opening book details', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http.expectOne('/api/library/books').flush(pageBooks.slice(0, 2));
+    await fixture.whenStable();
+    const checkbox = bookCheckbox('book-1');
+    const target = checkbox.closest<HTMLLabelElement>('.book-selection-target')!;
+    target.click();
+    await fixture.whenStable();
+    expect(checkbox.checked).toBe(true);
+    expect(checkbox.closest('tr')!.classList.contains('selected')).toBe(true);
+    expect(element.querySelector('.selection-count')!.textContent).toContain('1 book selected');
+    expect(bookCheckbox('book-2').checked).toBe(false);
+    target.click();
+    await fixture.whenStable();
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.closest('tr')!.classList.contains('selected')).toBe(false);
+    checkbox.click();
+    await fixture.whenStable();
+    expect(checkbox.checked).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    http.expectNone((request) => request.method !== 'GET');
+  });
+
   it('selects duplicate titles independently and keeps row navigation available', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     http.expectOne('/api/library/books').flush([
@@ -324,20 +361,35 @@ describe('Library', () => {
     ]);
     await fixture.whenStable();
     const checkbox = bookCheckbox('first-copy');
+    expect(element.querySelector('.selection-actions')).toBeNull();
     expect(checkbox.getAttribute('aria-label')).toBe('Select Same title');
-    expect(checkbox.nextElementSibling!.textContent).toBe('Same title');
+    expect(checkbox.closest('label')!.nextElementSibling!.textContent).toBe('Same title');
     checkbox.click();
     await fixture.whenStable();
     expect(checkbox.checked).toBe(true);
     expect(bookCheckbox('second-copy').checked).toBe(false);
     expect(element.querySelector('.selection-count')!.textContent).toContain('1 book selected');
+    const actions = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.selection-actions button'),
+    );
+    expect(actions.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Move selected books',
+      'Delete selected books',
+      'Deselect all books',
+    ]);
+    expect(
+      actions.slice(0, 2).map((button) => button.querySelector('img')!.getAttribute('src')),
+    ).toEqual(['assets/icons/move_item.svg', 'assets/icons/delete.svg']);
+    expect(actions.every((button) => !button.disabled)).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
+    http.expectNone((request) => request.method !== 'GET');
     checkbox.closest('tr')!.click();
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/library/books', 'first-copy']);
     checkbox.click();
     await fixture.whenStable();
     expect(element.querySelector('.selection-count')).toBeNull();
     expect(element.querySelectorAll('tbody tr.selected').length).toBe(0);
+    expect(element.querySelector('.selection-actions')).toBeNull();
   });
 
   it('defaults to 25 rows and handles first, previous, next, and last pages without more requests', async () => {

@@ -7,6 +7,16 @@ import {
 } from '../models/owned-book-api';
 import { tap } from 'rxjs';
 
+export interface MoveSelectedBooksResult {
+  movedBookCount: number;
+  shelfId: string;
+  shelfLocation: string;
+}
+
+export interface DeleteSelectedBooksResult {
+  deletedBookCount: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class OwnedBookService {
   private readonly http = inject(HttpClient);
@@ -42,7 +52,30 @@ export class OwnedBookService {
   delete(id: string) {
     return this.http
       .delete<void>(`/api/library/books/${encodeURIComponent(id)}`)
-      .pipe(tap(() => this.bookCount.update((count) => (count === null ? null : Math.max(0, count - 1)))));
+      .pipe(
+        tap(() =>
+          this.bookCount.update((count) => (count === null ? null : Math.max(0, count - 1))),
+        ),
+      );
+  }
+
+  moveSelected(bookIds: string[], shelfId: string) {
+    return this.http.post<MoveSelectedBooksResult>('/api/library/books/bulk-move', {
+      bookIds,
+      shelfId,
+    });
+  }
+
+  deleteSelected(bookIds: string[]) {
+    return this.http
+      .post<DeleteSelectedBooksResult>('/api/library/books/bulk-delete', { bookIds })
+      .pipe(
+        tap(({ deletedBookCount }) =>
+          this.bookCount.update((count) =>
+            count === null ? null : Math.max(0, count - deletedBookCount),
+          ),
+        ),
+      );
   }
 
   markRead(id: string, rating?: number) {

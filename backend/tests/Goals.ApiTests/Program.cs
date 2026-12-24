@@ -133,6 +133,12 @@ try
         Check(response.StatusCode == status, $"{method} {path}: expected {status}, got {response.StatusCode}: {text}");
         return string.IsNullOrEmpty(text) ? null : JsonNode.Parse(text);
     }
+    if (args.Contains("--selection-only"))
+    {
+        await SelectedBooksTests.RunAsync(Request, app.Services);
+        await app.StopAsync();
+        return;
+    }
     if (args.Contains("--shelves-only"))
     {
         await ShelfMoveTests.RunAsync(Request);

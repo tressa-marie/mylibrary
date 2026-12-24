@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using System.Text.RegularExpressions;
+using System.Data.Common;
 using MyLibrary.Api.Data;
 
 namespace MyLibrary.Api.OwnedBooks;
@@ -25,9 +27,57 @@ public static class OwnedBookEndpoints
         return errors;
     }
 
+    private static async Task<IResult> ChangeSelectionAsync(
+        SelectedBooksRequest request, LibraryDbContext db, bool delete, CancellationToken ct)
+    {
+        var errors = request.Validate();
+        if (!delete && (request.ShelfId is null || request.ShelfId == Guid.Empty))
+            errors["shelfId"] = ["Choose an existing destination shelf."];
+        if (errors.Count > 0) return Results.ValidationProblem(errors);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var selected = db.OwnedBooks.Where(book => request.BookIds!.Contains(book.Id));
+            string? shelfLocation = null;
+            int changedCount;
+            if (delete)
+                changedCount = await selected.ExecuteDeleteAsync(ct);
+            else
+            {
+                var shelf = await db.Shelves.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.ShelfId, ct);
+                if (shelf is null)
+                    return Results.ValidationProblem(new Dictionary<string, string[]> {
+                        ["shelfId"] = ["Choose an existing destination shelf."]
+                    });
+                shelfLocation = string.IsNullOrEmpty(shelf.Room) ? shelf.Name : $"{shelf.Name} ({shelf.Room})";
+                changedCount = await selected.ExecuteUpdateAsync(setters => setters
+                    .SetProperty(book => book.ShelfId, request.ShelfId)
+                    .SetProperty(book => book.ShelfLocation, shelfLocation), ct);
+            }
+            if (changedCount != request.BookIds!.Length)
+                return Results.ValidationProblem(new Dictionary<string, string[]> {
+                    ["bookIds"] = ["One or more selected books no longer exist. Refresh your library and select the books again."]
+                }); // Disposing the uncommitted transaction rolls back the entire operation.
+            await transaction.CommitAsync(ct);
+            return delete
+                ? Results.Ok(new { deletedBookCount = changedCount })
+                : Results.Ok(new { movedBookCount = changedCount, shelfId = request.ShelfId, shelfLocation });
+        }
+        catch (DbException ex)
+        {
+            db.GetService<ILoggerFactory>().CreateLogger("OwnedBooks").LogError(ex, "Could not change selected books.");
+            return Results.Problem(statusCode: 500, title: "Unable to update selected books",
+                detail: "Your selected books could not be updated. Please try again.");
+        }
+    }
+
     private static void MapRoutes(WebApplication app, string path)
     {
         var group = app.MapGroup(path);
+        group.MapPost("/bulk-move", (SelectedBooksRequest request, LibraryDbContext db, CancellationToken ct) =>
+            ChangeSelectionAsync(request, db, false, ct));
+        group.MapPost("/bulk-delete", (SelectedBooksRequest request, LibraryDbContext db, CancellationToken ct) =>
+            ChangeSelectionAsync(request, db, true, ct));
         group.MapGet("/duplicates", async (string? title, string? isbn, LibraryDbContext db, CancellationToken ct) =>
         {
             var normalizedTitle = title?.Trim().ToLowerInvariant();
