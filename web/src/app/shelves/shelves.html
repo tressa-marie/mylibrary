@@ -4,7 +4,18 @@
       <h1 id="shelves-title">Shelves</h1>
       <p>A place for every book.</p>
     </div>
-    <button #addButton type="button" (click)="open()">Add Shelf</button>
+    <div class="header-actions">
+      <button #addButton type="button" (click)="open()">Add Shelf</button>
+      <button
+        #moveButton
+        class="move-shelf"
+        type="button"
+        (click)="openMove()"
+        [disabled]="state() !== 'ready' || shelves().length < 2 || moving()"
+      >
+        Move Shelf
+      </button>
+    </div>
   </header>
   @if (successMessage()) {
     <p role="status">{{ successMessage() }}</p>
@@ -139,6 +150,74 @@
     }
     <div class="dialog-actions">
       <button type="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog
+  #moveDialog
+  id="move-shelf-dialog"
+  aria-labelledby="move-shelf-title"
+  aria-describedby="move-shelf-description"
+  (cancel)="onMoveCancel($event)"
+  (close)="onMoveClosed()"
+>
+  <div class="dialog-header">
+    <h2 id="move-shelf-title">Move Shelf</h2>
+    <button
+      class="close-button"
+      type="button"
+      aria-label="Close Move Shelf"
+      (click)="closeMove()"
+      [disabled]="moving()"
+    >
+      &times;
+    </button>
+  </div>
+  <p id="move-shelf-description">Move all books from one shelf to another.</p>
+  <form #moveForm="ngForm" (ngSubmit)="moveBooks(moveForm)">
+    <fieldset [disabled]="moving()">
+      <label for="move-from-shelf">From</label>
+      <select
+        id="move-from-shelf"
+        name="fromShelfId"
+        [(ngModel)]="moveDraft.fromShelfId"
+        required
+        autofocus
+      >
+        <option value="" disabled>Select a shelf</option>
+        @for (shelf of shelves(); track shelf.id) {
+          <option [value]="shelf.id" [disabled]="shelf.id === moveDraft.toShelfId">
+            {{ shelf.name }}{{ shelf.room ? ' (' + shelf.room + ')' : '' }}
+          </option>
+        }
+      </select>
+      <label for="move-to-shelf">To</label>
+      <select id="move-to-shelf" name="toShelfId" [(ngModel)]="moveDraft.toShelfId" required>
+        <option value="" disabled>Select a shelf</option>
+        @for (shelf of shelves(); track shelf.id) {
+          <option [value]="shelf.id" [disabled]="shelf.id === moveDraft.fromShelfId">
+            {{ shelf.name }}{{ shelf.room ? ' (' + shelf.room + ')' : '' }}
+          </option>
+        }
+      </select>
+    </fieldset>
+    @if (moveError()) {
+      <p class="field-error" role="alert">{{ moveError() }}</p>
+    }
+    <div class="dialog-actions">
+      <button type="button" (click)="closeMove()" [disabled]="moving()">Cancel</button>
+      <button
+        type="submit"
+        [disabled]="
+          moving() ||
+          !moveDraft.fromShelfId ||
+          !moveDraft.toShelfId ||
+          moveDraft.fromShelfId === moveDraft.toShelfId
+        "
+      >
+        {{ moving() ? 'Moving…' : 'Submit' }}
+      </button>
     </div>
   </form>
 </dialog>

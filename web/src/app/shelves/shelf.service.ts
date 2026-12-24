@@ -26,6 +26,17 @@ export class ShelfService {
   }
 
   update(id: string, shelf: CreateShelfRequest) {
-    return this.http.put<Shelf>(`/api/shelves/${encodeURIComponent(id)}`, shelf).pipe(timeout(15000));
+    return this.http
+      .put<Shelf>(`/api/shelves/${encodeURIComponent(id)}`, shelf)
+      .pipe(timeout(15000));
+  }
+
+  moveBooks(fromShelfId: string, toShelfId: string) {
+    return this.http
+      .post<{ movedBookCount: number }>('/api/shelves/move-books', {
+        fromShelfId,
+        toShelfId,
+      })
+      .pipe(timeout(15000));
   }
 }

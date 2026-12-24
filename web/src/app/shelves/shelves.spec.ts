@@ -27,11 +27,13 @@ describe('Shelves', () => {
     element = fixture.nativeElement;
     dialog = element.querySelector('dialog')!;
     // jsdom does not implement native modal-dialog behavior.
-    dialog.showModal = () => dialog.setAttribute('open', '');
-    dialog.close = () => {
-      dialog.removeAttribute('open');
-      dialog.dispatchEvent(new Event('close'));
-    };
+    for (const modal of element.querySelectorAll('dialog')) {
+      modal.showModal = () => modal.setAttribute('open', '');
+      modal.close = () => {
+        modal.removeAttribute('open');
+        modal.dispatchEvent(new Event('close'));
+      };
+    }
   });
   afterEach(() => http.verify());
 
@@ -54,6 +56,129 @@ describe('Shelves', () => {
   function save() {
     dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
   }
+
+  const moveButton = () => element.querySelector<HTMLButtonElement>('.move-shelf')!;
+  const moveDialog = () => element.querySelector<HTMLDialogElement>('#move-shelf-dialog')!;
+  const fromSelect = () => element.querySelector<HTMLSelectElement>('#move-from-shelf')!;
+  const toSelect = () => element.querySelector<HTMLSelectElement>('#move-to-shelf')!;
+  const moveSubmit = () => moveDialog().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const otherShelf = { ...saved, id: 'shelf-2', name: 'Bedroom', room: null, bookIds: ['book-3'] };
+  async function openMove() {
+    http.expectOne('/api/shelves').flush([{ ...saved, bookIds: ['book-1', 'book-2'] }, otherShelf]);
+    await fixture.whenStable();
+    moveButton().click();
+    await fixture.whenStable();
+  }
+  async function selectShelf(select: HTMLSelectElement, id: string) {
+    select.value = id;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  }
+
+  it('opens Move Shelf beside Add Shelf with all shelf options and prevents matching selections', async () => {
+    await openMove();
+    expect(moveButton().previousElementSibling?.textContent).toBe('Add Shelf');
+    expect(moveDialog().open).toBe(true);
+    expect(moveDialog().textContent).toContain('Move all books from one shelf to another.');
+    for (const select of [fromSelect(), toSelect()]) {
+      expect(Array.from(select.options, (option) => option.value)).toEqual([
+        '',
+        'shelf-2',
+        'shelf-1',
+      ]);
+    }
+    expect(moveSubmit().disabled).toBe(true);
+    await selectShelf(fromSelect(), saved.id);
+    expect(toSelect().querySelector<HTMLOptionElement>('option[value="shelf-1"]')!.disabled).toBe(
+      true,
+    );
+    await selectShelf(toSelect(), otherShelf.id);
+    expect(fromSelect().querySelector<HTMLOptionElement>('option[value="shelf-2"]')!.disabled).toBe(
+      true,
+    );
+    expect(moveSubmit().disabled).toBe(false);
+    // Programmatic selection must also be rejected by the form handler.
+    await selectShelf(toSelect(), saved.id);
+    expect(moveSubmit().disabled).toBe(true);
+    moveDialog()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    http.expectNone((request) => request.method === 'POST');
+    expect(moveDialog().textContent).toContain('Choose different From and To shelves.');
+  });
+
+  it('moves books once, waits for success, and refreshes shelf counts', async () => {
+    await openMove();
+    await selectShelf(fromSelect(), saved.id);
+    await selectShelf(toSelect(), otherShelf.id);
+    moveSubmit().click();
+    moveSubmit().click();
+    const request = http.expectOne('/api/shelves/move-books');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ fromShelfId: saved.id, toShelfId: otherShelf.id });
+    await fixture.whenStable();
+    expect(moveDialog().open).toBe(true);
+    expect(moveSubmit().disabled).toBe(true);
+    const cancel = new Event('cancel', { cancelable: true });
+    moveDialog().dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    moveDialog().querySelector<HTMLButtonElement>('.close-button')!.click();
+    expect(moveDialog().open).toBe(true);
+    request.flush({ movedBookCount: 2 });
+    http
+      .expectOne('/api/shelves')
+      .flush([saved, { ...otherShelf, bookIds: ['book-1', 'book-2', 'book-3'] }]);
+    await fixture.whenStable();
+    expect(moveDialog().open).toBe(false);
+    expect(element.textContent).toContain('2 books moved from Favorites to Bedroom.');
+    const rows = element.querySelectorAll('tbody tr');
+    expect(rows[0].lastElementChild!.textContent).toBe('3');
+    expect(rows[1].lastElementChild!.textContent).toBe('0');
+  });
+
+  it('cancels without moving books and resets selections next time', async () => {
+    await openMove();
+    await selectShelf(fromSelect(), saved.id);
+    await selectShelf(toSelect(), otherShelf.id);
+    moveDialog().querySelector<HTMLButtonElement>('.dialog-actions button[type="button"]')!.click();
+    await fixture.whenStable();
+    expect(moveDialog().open).toBe(false);
+    expect(document.activeElement).toBe(moveButton());
+    http.expectNone((request) => request.method === 'POST');
+    moveButton().click();
+    await fixture.whenStable();
+    expect(fromSelect().value).toBe('');
+    expect(toSelect().value).toBe('');
+  });
+
+  it('preserves shelf choices after failure and allows retry', async () => {
+    await openMove();
+    await selectShelf(fromSelect(), saved.id);
+    await selectShelf(toSelect(), otherShelf.id);
+    moveSubmit().click();
+    http.expectOne('/api/shelves/move-books').flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    expect(moveDialog().open).toBe(true);
+    expect(moveDialog().textContent).toContain('Your books could not be moved. Please try again.');
+    expect(fromSelect().value).toBe(saved.id);
+    expect(toSelect().value).toBe(otherShelf.id);
+    expect(moveSubmit().disabled).toBe(false);
+    moveSubmit().click();
+    http.expectOne('/api/shelves/move-books').flush({ movedBookCount: 2 });
+    http.expectOne('/api/shelves').flush([saved, otherShelf]);
+    await fixture.whenStable();
+    expect(moveDialog().open).toBe(false);
+  });
+
+  it('requires at least two loaded shelves to move books', async () => {
+    expect(moveButton().disabled).toBe(true);
+    http.expectOne('/api/shelves').flush([saved]);
+    await fixture.whenStable();
+    expect(moveButton().disabled).toBe(true);
+    moveButton().click();
+    expect(moveDialog().open).toBe(false);
+  });
 
   it('loads existing shelves and displays missing fields as dashes', async () => {
     expect(element.textContent).toContain('Loading shelves');

@@ -9,6 +9,7 @@ using MyLibrary.Api.Data;
 using MyLibrary.Api.Domain;
 using MyLibrary.Api.Goals;
 using MyLibrary.Api.OwnedBooks;
+using MyLibrary.Api.Shelves;
 using Npgsql;
 
 static void Check(bool condition, string message)
@@ -83,6 +84,7 @@ try
     await using var app = builder.Build();
     app.MapGoals();
     app.MapOwnedBooks();
+    app.MapShelves();
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
@@ -130,6 +132,12 @@ try
         var text = await response.Content.ReadAsStringAsync();
         Check(response.StatusCode == status, $"{method} {path}: expected {status}, got {response.StatusCode}: {text}");
         return string.IsNullOrEmpty(text) ? null : JsonNode.Parse(text);
+    }
+    if (args.Contains("--shelves-only"))
+    {
+        await ShelfMoveTests.RunAsync(Request);
+        await app.StopAsync();
+        return;
     }
     const string route = "/api/goals";
     Check((await Request(HttpMethod.Get, "/api/library/books", null, HttpStatusCode.OK))!.AsArray().Count == 0,

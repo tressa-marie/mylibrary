@@ -63,6 +63,11 @@ backfills existing books from the UTC date of `CreatedAtUtc`. Apply this migrati
 to the production database before deploying the updated API; production startup
 does not apply migrations automatically.
 
+On **Shelves**, use **Move Shelf** beside **Add Shelf** to move all books from
+one shelf to another. Choose different **From** and **To** shelves and submit.
+The move updates each source book's shelf assignment and location label, keeps
+books already on the destination shelf, and refreshes the shelf counts.
+
 Before adding a new book, the form checks `/api/library/books/duplicates` for
 the same title (ignoring case and outer spaces) or ISBN (ignoring spaces and
 hyphens). A match opens an "Are you sure?" dialog with the existing book's

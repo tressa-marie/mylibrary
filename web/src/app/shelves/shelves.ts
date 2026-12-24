@@ -25,6 +25,9 @@ export class Shelves implements OnInit {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('shelfDialog');
   private readonly addButton = viewChild.required<ElementRef<HTMLButtonElement>>('addButton');
   private readonly form = viewChild.required<NgForm>('shelfForm');
+  private readonly moveDialog = viewChild.required<ElementRef<HTMLDialogElement>>('moveDialog');
+  private readonly moveButton = viewChild.required<ElementRef<HTMLButtonElement>>('moveButton');
+  private readonly moveForm = viewChild.required<NgForm>('moveForm');
   private listRequest?: Subscription;
   protected readonly shelves = signal<Shelf[]>([]);
   protected readonly state = signal<'loading' | 'ready' | 'error'>('loading');
@@ -33,6 +36,9 @@ export class Shelves implements OnInit {
   protected readonly fieldErrors = signal<string[]>([]);
   protected readonly successMessage = signal('');
   protected readonly editingShelf = signal<Shelf | null>(null);
+  protected readonly moving = signal(false);
+  protected readonly moveError = signal('');
+  protected moveDraft = { fromShelfId: '', toShelfId: '' };
   private dialogTrigger?: HTMLButtonElement;
   protected draft = { name: '', room: '', description: '' };
 
@@ -80,6 +86,67 @@ export class Shelves implements OnInit {
 
   protected onCancel(event: Event) {
     if (this.saving()) event.preventDefault();
+  }
+
+  protected openMove() {
+    if (this.state() !== 'ready' || this.shelves().length < 2 || this.moving()) return;
+    this.moveDraft = { fromShelfId: '', toShelfId: '' };
+    this.moveForm().resetForm(this.moveDraft);
+    this.moveError.set('');
+    this.successMessage.set('');
+    this.moveDialog().nativeElement.showModal();
+  }
+
+  protected closeMove() {
+    if (!this.moving()) this.moveDialog().nativeElement.close();
+  }
+
+  protected onMoveClosed() {
+    this.moveButton().nativeElement.focus();
+  }
+
+  protected onMoveCancel(event: Event) {
+    if (this.moving()) event.preventDefault();
+  }
+
+  protected moveBooks(form: NgForm) {
+    if (this.moving()) return;
+    const { fromShelfId, toShelfId } = this.moveDraft;
+    if (form.invalid || !fromShelfId || !toShelfId || fromShelfId === toShelfId) {
+      form.control.markAllAsTouched();
+      this.moveError.set('Choose different From and To shelves.');
+      return;
+    }
+    const from = this.shelves().find((shelf) => shelf.id === fromShelfId);
+    const to = this.shelves().find((shelf) => shelf.id === toShelfId);
+    if (!from || !to) return;
+    this.moveError.set('');
+    this.moving.set(true);
+    this.service
+      .moveBooks(fromShelfId, toShelfId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.moving.set(false)),
+      )
+      .subscribe({
+        next: ({ movedBookCount }) => {
+          this.moveDialog().nativeElement.close();
+          this.successMessage.set(
+            `${movedBookCount} ${movedBookCount === 1 ? 'book' : 'books'} moved from ${from.name} to ${to.name}.`,
+          );
+          this.loadShelves();
+        },
+        error: (error: HttpErrorResponse) => {
+          const errors = error.status === 400 ? error.error?.errors : null;
+          this.moveError.set(
+            errors
+              ? Object.values(errors as Record<string, string[]>)
+                  .flat()
+                  .join(' ')
+              : 'Your books could not be moved. Please try again.',
+          );
+        },
+      });
   }
 
   protected save(form: NgForm) {
