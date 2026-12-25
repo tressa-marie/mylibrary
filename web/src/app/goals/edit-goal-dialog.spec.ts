@@ -156,11 +156,11 @@ describe('Edit goal dialog', () => {
   it('confirms deletion, preserves the goal on failure, and closes only after success', async () => {
     const deleted = vi.fn();
     fixture.componentInstance.deleted.subscribe(deleted);
-    await click('Delete goal permanently');
+    await click('Delete Goal');
     http.expectNone((request) => request.method === 'DELETE');
     await click('Keep goal');
     expect(dialog.textContent).not.toContain('This cannot be undone.');
-    await click('Delete goal permanently');
+    await click('Delete Goal');
     await click('Permanently delete goal');
     http
       .expectOne({ method: 'DELETE', url: '/api/goals/goal-1' })

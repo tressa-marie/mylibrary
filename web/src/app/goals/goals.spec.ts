@@ -169,7 +169,7 @@ describe('Goals', () => {
     expect(editDialog.open).toBe(false);
     trigger.click();
     await fixture.whenStable();
-    editDialog.querySelector<HTMLButtonElement>('.delete-section > button')!.click();
+    editDialog.querySelector<HTMLButtonElement>('.actions > .danger')!.click();
     await fixture.whenStable();
     editDialog.querySelector<HTMLButtonElement>('.delete-section .danger')!.click();
     http
@@ -199,7 +199,7 @@ describe('Goals', () => {
       types.map((goalType, index) => ({
         id: `goal-${index}`,
         goalType,
-        num: [5, 500, 80, 3][index],
+        num: [5, 5000, 80, 3][index],
         startDate: '2026-01-01',
         endDate: '2026-01-31',
         includeNonLibraryBooks: false,
@@ -208,8 +208,8 @@ describe('Goals', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('app-goal-progress-card')).toBeNull();
     http.expectOne('/api/library/books').flush([
-      { isRead: true, dateRead: '2026-01-01', pageCount: 100, dateAcquired: '2026-01-01' },
-      { isRead: true, dateRead: '2026-01-31', pageCount: 150, dateAcquired: '2026-01-31' },
+      { isRead: true, dateRead: '2026-01-01', pageCount: 1000, dateAcquired: '2026-01-01' },
+      { isRead: true, dateRead: '2026-01-31', pageCount: 1500, dateAcquired: '2026-01-31' },
       { isDnf: true, dateRead: '2026-01-15', pageCount: 200, dateAcquired: '2026-01-15' },
       { isRead: false, dateAcquired: '2025-12-31' },
     ]);
@@ -225,7 +225,7 @@ describe('Goals', () => {
     ]);
     expect(cards.map((card) => card.querySelector('.goal-count')?.textContent ?? null)).toEqual([
       '2/5',
-      '250/500',
+      '2,500/5,000',
       '80%',
       '3/3',
     ]);

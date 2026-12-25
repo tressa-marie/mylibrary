@@ -9,12 +9,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { CHART } from '../shared/charts/chart';
+import { DecimalPipe } from '@angular/common';
 import { LibraryBookSummary } from '../owned-books/models/owned-book-api';
 import { Goal } from './goal.service';
 import { goalProgress } from './goal-progress';
 
 @Component({
   selector: 'app-goal-progress-card',
+  imports: [DecimalPipe],
   template: `
     <article [attr.aria-labelledby]="'goal-' + goal().id">
       <header>
@@ -44,10 +46,16 @@ import { goalProgress } from './goal-progress';
           </button>
         </div>
         @if (goal().goalType !== 'ReadBookPercentage') {
-          <span class="goal-count">{{ progress().completed }}/{{ goal().num }}</span>
+          <span class="goal-count"
+            >{{ progress().completed | number: '1.0-2' : 'en-US' }}/{{
+              goal().num | number: '1.0-2' : 'en-US'
+            }}</span
+          >
         } @else {
-          <span class="goal-count" [attr.aria-label]="'Goal: ' + goal().num + '%'"
-            >{{ goal().num }}%</span
+          <span
+            class="goal-count"
+            [attr.aria-label]="'Goal: ' + (goal().num | number: '1.0-2' : 'en-US') + '%'"
+            >{{ goal().num | number: '1.0-2' : 'en-US' }}%</span
           >
         }
       </header>
@@ -60,8 +68,11 @@ import { goalProgress } from './goal-progress';
         [attr.aria-valuenow]="progress().fill"
         [attr.aria-valuetext]="
           goal().goalType === 'ReadBookPercentage'
-            ? progress().percentage + '% read; goal ' + goal().num + '%'
-            : progress().percentage + '% of target'
+            ? (progress().percentage | number: '1.0-1' : 'en-US') +
+              '% read; goal ' +
+              (goal().num | number: '1.0-2' : 'en-US') +
+              '%'
+            : (progress().percentage | number: '1.0-1' : 'en-US') + '% of target'
         "
       >
         <canvas #canvas aria-hidden="true"></canvas>
@@ -69,11 +80,11 @@ import { goalProgress } from './goal-progress';
           <span
             class="goal-marker"
             [style.left.%]="goal().num"
-            [title]="'Goal: ' + goal().num + '%'"
+            [title]="'Goal: ' + (goal().num | number: '1.0-2' : 'en-US') + '%'"
             aria-hidden="true"
           ></span>
         }
-        <span class="percentage">{{ progress().percentage }}%</span>
+        <span class="percentage">{{ progress().percentage | number: '1.0-1' : 'en-US' }}%</span>
       </div>
     </article>
   `,

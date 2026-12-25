@@ -75,9 +75,17 @@
         <button type="submit" [disabled]="busy()">
           {{ busy() ? 'Working…' : 'Save changes' }}
         </button>
+        <button
+          type="button"
+          class="danger"
+          (click)="confirmingDelete.set(true)"
+          [disabled]="busy()"
+        >
+          Delete Goal
+        </button>
       </div>
-      <div class="delete-section">
-        @if (confirmingDelete()) {
+      @if (confirmingDelete()) {
+        <div class="delete-section">
           <p>Permanently delete this goal? This cannot be undone.</p>
           <div class="actions">
             <button type="button" class="secondary" (click)="confirmingDelete.set(false)">
@@ -87,12 +95,8 @@
               Permanently delete goal
             </button>
           </div>
-        } @else {
-          <button type="button" class="danger" (click)="confirmingDelete.set(true)">
-            Delete goal permanently
-          </button>
-        }
-      </div>
+        </div>
+      }
     </fieldset>
   </form>
 </dialog>
