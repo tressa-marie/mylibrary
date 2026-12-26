@@ -10,6 +10,12 @@ import { firstValueFrom } from 'rxjs';
 import { Book } from '../../../search/services/book.service';
 import { AddBook } from './add-book';
 
+function shelfPicker(fixture: ComponentFixture<AddBook>) {
+  return TestbedHarnessEnvironment.loader(fixture).getHarness(
+    MatSelectHarness.with({ selector: '#shelf-location' }),
+  );
+}
+
 describe('Add book', () => {
   it('fills the form after an asynchronous response with only one book request', async () => {
     const originalUrl = window.location.href;
@@ -306,7 +312,14 @@ describe('Add book saving', () => {
       Array.from(select.options)
         .filter((option) => !option.disabled)
         .map((option) => option.value),
-    ).toEqual(['Book of the Month', 'Book Loft', 'Blue Couch', 'Half Priced Books', 'Storyline', 'Other']);
+    ).toEqual([
+      'Book of the Month',
+      'Book Loft',
+      'Blue Couch',
+      'Half Priced Books',
+      'Storyline',
+      'Other',
+    ]);
     expect(fixture.nativeElement.querySelector('#custom-purchase-location')).toBeNull();
     await selectValue('purchase-location', 'Other');
     const custom: HTMLInputElement = fixture.nativeElement.querySelector(
@@ -476,14 +489,12 @@ describe('Add book saving', () => {
     );
     await authorGender.clickOptions({ text: 'Unknown' });
     await selectGenres('Fantasy');
-    const shelf: HTMLSelectElement = fixture.nativeElement.querySelector('#shelf-location');
-    expect(Array.from(shelf.options, (option) => option.textContent?.trim())).toEqual([
-      'No shelf',
-      'Favorites',
-      'Study shelf',
-    ]);
-    shelf.selectedIndex = 1;
-    shelf.dispatchEvent(new Event('change'));
+    const shelf = await shelfPicker(fixture);
+    await shelf.open();
+    expect(await Promise.all((await shelf.getOptions()).map((option) => option.getText()))).toEqual(
+      ['No shelf', 'Favorites', 'Study shelf'],
+    );
+    await shelf.clickOptions({ text: 'Favorites' });
     await fixture.whenStable();
     fixture.componentInstance.book.rating = 4;
     fixture.componentInstance.bookId = 'source-id';
@@ -497,7 +508,7 @@ describe('Add book saving', () => {
       authorGender: 'unknown',
       genres: ['Fantasy'],
       shelfId: 'shelf-1',
-      shelfLocation: 'Favorites (Living room)',
+      shelfLocation: 'Favorites',
       sourceBookId: 'source-id',
       isRead: false,
       rating: null,
@@ -535,9 +546,8 @@ describe('Add book saving', () => {
 
   it('preserves input on validation failure and allows retry', async () => {
     await enterTitle('My Book');
-    const shelf: HTMLSelectElement = fixture.nativeElement.querySelector('#shelf-location');
-    shelf.selectedIndex = 2;
-    shelf.dispatchEvent(new Event('change'));
+    const shelf = await shelfPicker(fixture);
+    await shelf.clickOptions({ text: 'Study shelf' });
     await fixture.whenStable();
     submit();
     http
@@ -614,15 +624,18 @@ describe('Add book shelf loading', () => {
   it('shows a loading state, then a no-shelf option and create link for an empty list', async () => {
     const element: HTMLElement = fixture.nativeElement;
     expect(element.textContent).toContain('Loading shelves');
-    expect(element.querySelector<HTMLSelectElement>('#shelf-location')!.disabled).toBe(true);
+    const select = await shelfPicker(fixture);
+    expect(await select.isDisabled()).toBe(true);
     http.expectOne('/api/shelves').flush([]);
     await fixture.whenStable();
     expect(element.textContent).toContain('No shelves yet');
     expect(element.querySelector('a[href="/shelves"]')).toBeTruthy();
-    const select = element.querySelector<HTMLSelectElement>('#shelf-location')!;
-    expect(select.disabled).toBe(false);
-    expect(select.options.length).toBe(1);
-    expect(select.options[0].textContent).toBe('No shelf');
+    expect(await select.isDisabled()).toBe(false);
+    await select.open();
+    expect(
+      await Promise.all((await select.getOptions()).map((option) => option.getText())),
+    ).toEqual(['No shelf']);
+    await select.close();
     expect(fixture.componentInstance.book.shelfId).toBeNull();
   });
 
@@ -639,8 +652,12 @@ describe('Add book shelf loading', () => {
       .flush([{ id: 'shelf-1', name: 'Favorites', room: 'Study', description: null, bookIds: [] }]);
     await fixture.whenStable();
     expect(element.querySelector('[role="alert"]')).toBeNull();
-    const select = element.querySelector<HTMLSelectElement>('#shelf-location')!;
-    expect(select.disabled).toBe(false);
-    expect(select.options[1].textContent?.trim()).toBe('Favorites');
+    const select = await shelfPicker(fixture);
+    expect(await select.isDisabled()).toBe(false);
+    await select.open();
+    expect(
+      await Promise.all((await select.getOptions()).map((option) => option.getText())),
+    ).toEqual(['No shelf', 'Favorites']);
+    await select.close();
   });
 });

@@ -37,7 +37,7 @@
           }
           <div>
             <dt>Shelf</dt>
-            <dd>{{ book.shelfLocation || 'No shelf' }}</dd>
+            <dd><app-shelf-label [label]="book.shelfLocation" fallback="No shelf" /></dd>
           </div>
           @if (book.purchaseLocation) {
             <div>

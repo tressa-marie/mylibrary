@@ -72,11 +72,13 @@ describe('Edit library book', () => {
   });
   afterEach(() => http.verify());
 
-  const deleteButton = () => element().querySelector<HTMLButtonElement>('.form-actions .delete-book')!;
+  const deleteButton = () =>
+    element().querySelector<HTMLButtonElement>('.form-actions .delete-book')!;
   const deleteDialog = () => document.querySelector<HTMLElement>('app-delete-book-dialog');
   function dialogButton(text: string) {
-    return Array.from(deleteDialog()!.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.trim() === text)!;
+    return Array.from(deleteDialog()!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.trim() === text,
+    )!;
   }
   async function closeConfirmation(text: string) {
     const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
@@ -107,7 +109,7 @@ describe('Edit library book', () => {
     http.expectOne('/api/library/books').flush([saved]);
     await openEdit();
     expect(deleteButton().textContent?.trim()).toBe('Delete Book');
-    expect(deleteButton().previousElementSibling).toBe(saveButton());
+    expect(deleteButton().nextElementSibling).toBe(saveButton());
     deleteButton().click();
     deleteButton().click();
     await harness.fixture.whenStable();
@@ -149,7 +151,9 @@ describe('Edit library book', () => {
     deleteButton().click();
     await harness.fixture.whenStable();
     await closeConfirmation("Yes, I'm sure");
-    http.expectOne(`/api/library/books/${id}`).flush({}, { status: 503, statusText: 'Unavailable' });
+    http
+      .expectOne(`/api/library/books/${id}`)
+      .flush({}, { status: 503, statusText: 'Unavailable' });
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(url);
     expect(element().textContent).toContain('Your book could not be deleted. Please try again.');
@@ -181,7 +185,7 @@ describe('Edit library book', () => {
     http.expectOne('/api/shelves').flush(shelves);
     http.expectOne(`/api/library/books/${id}`).flush(saved);
     await harness.fixture.whenStable();
-    expect(element().querySelector('h2')!.textContent).toBe('Edit Book');
+    expect(saveButton().textContent?.trim()).toBe('Save');
     expect(element().querySelector<HTMLInputElement>('#title')!.value).toBe(saved.title);
   });
 
@@ -199,7 +203,7 @@ describe('Edit library book', () => {
     http.expectOne('/api/shelves').flush(shelves);
     http.expectOne(`/api/library/books/${id}`).flush(saved);
     await harness.fixture.whenStable();
-    expect(element().querySelector('h2')?.textContent).toBe('Edit Book');
+    expect(saveButton().disabled).toBe(false);
     const fields = {
       title: 'Saved Title',
       author: 'Saved Author',
@@ -219,11 +223,10 @@ describe('Edit library book', () => {
       expect(element().querySelector<HTMLInputElement>(`#${field}`)!.value).toBe(value);
     }
     expect(element().querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
-    expect(
-      element()
-        .querySelector<HTMLSelectElement>('#shelf-location')!
-        .selectedOptions[0].textContent?.trim(),
-    ).toBe('Favorites');
+    const shelfSelect = await TestbedHarnessEnvironment.loader(harness.fixture).getHarness(
+      MatSelectHarness.with({ selector: '#shelf-location' }),
+    );
+    expect(await shelfSelect.getValueText()).toBe('Favorites');
     expect(saveButton().textContent?.trim()).toBe('Save');
     expect(element().querySelectorAll('.selected-genres .genre-pill').length).toBe(2);
     const genreSelect = await TestbedHarnessEnvironment.loader(harness.fixture).getHarness(
@@ -244,6 +247,7 @@ describe('Edit library book', () => {
     expect(request.request.body).toEqual({
       ...editable,
       title: 'Edited Title',
+      shelfLocation: 'Favorites',
       genres: ['Adventure', 'Mystery'],
     });
     http.expectNone((req) => req.method === 'POST');

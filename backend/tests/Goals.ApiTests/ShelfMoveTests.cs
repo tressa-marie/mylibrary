@@ -12,7 +12,7 @@ internal static class ShelfMoveTests
         const string shelves = "/api/shelves";
         const string books = "/api/library/books";
         var from = await request(HttpMethod.Post, shelves, new { name = "Original" }, HttpStatusCode.Created);
-        var to = await request(HttpMethod.Post, shelves, new { name = "Destination", room = "Study" }, HttpStatusCode.Created);
+        var to = await request(HttpMethod.Post, shelves, new { name = "Destination", room = "Study", description = "Favorite novels and more" }, HttpStatusCode.Created);
         var other = await request(HttpMethod.Post, shelves, new { name = "Unrelated" }, HttpStatusCode.Created);
         var fromId = from!["id"]!.GetValue<Guid>();
         var toId = to!["id"]!.GetValue<Guid>();
@@ -48,7 +48,7 @@ internal static class ShelfMoveTests
             if (i < 2)
             {
                 expected["shelfId"] = toId;
-                expected["shelfLocation"] = "Destination (Study)";
+                expected["shelfLocation"] = "Destination (Favorite novels…)";
             }
             Check(JsonNode.DeepEquals(expected, await request(HttpMethod.Get, $"{books}/{expected["id"]}", null, HttpStatusCode.OK)),
                 "Move must update only source books' shelf ID and label, preserving all other book fields.");
@@ -61,7 +61,7 @@ internal static class ShelfMoveTests
         foreach (var moved in fixtures.Take(2))
         {
             var summary = summaries.Single(book => book!["id"]!.GetValue<Guid>() == moved["id"]!.GetValue<Guid>())!;
-            Check(summary["shelfId"]!.GetValue<Guid>() == toId && summary["shelfLocation"]!.GetValue<string>() == "Destination (Study)",
+            Check(summary["shelfId"]!.GetValue<Guid>() == toId && summary["shelfLocation"]!.GetValue<string>() == "Destination (Favorite novels…)",
                 "Library summaries must display the destination label.");
         }
         result = await request(HttpMethod.Post, shelves + "/move-books",
@@ -74,7 +74,22 @@ internal static class ShelfMoveTests
         {
             var moved = await request(HttpMethod.Get, $"{books}/{book["id"]}", null, HttpStatusCode.OK);
             Check(moved!["shelfId"]!.GetValue<Guid>() == fromId && moved["shelfLocation"]!.GetValue<string>() == "Original",
-                "Shelves without a room must use just the shelf name as their label.");
+                "Shelves without a description must use just the shelf name as their label.");
+        }
+        // Existing copies must reflect shelf edits without being saved or moved again.
+        await request(HttpMethod.Put, $"{shelves}/{fromId}", new {
+            name = "Original", room = "Room must not appear", description = "Favorite novels",
+            bookIds = fixtures.Take(3).Select(book => book["id"]!.GetValue<Guid>()).ToArray()
+        }, HttpStatusCode.OK);
+        var refreshed = (await request(HttpMethod.Get, books, null, HttpStatusCode.OK))!.AsArray();
+        foreach (var fixture in fixtures.Take(3))
+        {
+            var id = fixture["id"]!.GetValue<Guid>();
+            var detail = await request(HttpMethod.Get, $"{books}/{id}", null, HttpStatusCode.OK);
+            var summary = refreshed.Single(book => book!["id"]!.GetValue<Guid>() == id)!;
+            Check(detail!["shelfLocation"]!.GetValue<string>() == "Original (Favorite novels)"
+                && summary["shelfLocation"]!.GetValue<string>() == "Original (Favorite novels)",
+                "Existing details and summaries must use the current shelf description without an ellipsis at exactly 15 characters.");
         }
         Console.WriteLine("PASS: bulk shelf moves, validation, empty shelves, destination membership, book metadata, and library labels.");
     }

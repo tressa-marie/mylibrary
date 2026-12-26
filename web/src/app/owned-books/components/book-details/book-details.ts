@@ -6,10 +6,11 @@ import { catchError, combineLatest, EMPTY, startWith, Subject, switchMap } from 
 import { SavedOwnedBook } from '../../models/owned-book-api';
 import { OwnedBookService } from '../../services/owned-book.service';
 import { GenreColor } from '../../../shared/genre-color';
+import { ShelfLabel } from '../../../shelves/shelf-label.component';
 
 @Component({
   selector: 'app-book-details',
-  imports: [RouterLink, GenreColor],
+  imports: [RouterLink, GenreColor, ShelfLabel],
   templateUrl: './book-details.html',
   styleUrl: './book-details.scss',
 })

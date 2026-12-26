@@ -16,14 +16,24 @@ public static class OwnedBookEndpoints
     }
 
     private static IQueryable<OwnedBook> LibraryBooks(LibraryDbContext db) =>
-        db.OwnedBooks.AsNoTracking().Include(x => x.EditionDetails).ThenInclude(x => x.Book);
+        db.OwnedBooks.AsNoTracking().Include(x => x.Shelf).Include(x => x.EditionDetails).ThenInclude(x => x.Book);
+
+    private static OwnedBook WithShelfLabel(OwnedBook book)
+    {
+        if (book.Shelf is not null) book.ShelfLocation = book.Shelf.DisplayName;
+        return book;
+    }
 
     private static async Task<Dictionary<string, string[]>> ValidateAsync(
         OwnedBook book, LibraryDbContext db, CancellationToken ct)
     {
         var errors = CreateOwnedBookRequest.Validate(book);
-        if (book.ShelfId is { } shelfId && !await db.Shelves.AnyAsync(x => x.Id == shelfId, ct))
-            errors["shelfId"] = ["Choose an existing shelf, or leave it blank."];
+        if (book.ShelfId is { } shelfId)
+        {
+            var shelf = await db.Shelves.AsNoTracking().SingleOrDefaultAsync(x => x.Id == shelfId, ct);
+            if (shelf is null) errors["shelfId"] = ["Choose an existing shelf, or leave it blank."];
+            else book.ShelfLocation = shelf.DisplayName;
+        }
         return errors;
     }
 
@@ -49,7 +59,7 @@ public static class OwnedBookEndpoints
                     return Results.ValidationProblem(new Dictionary<string, string[]> {
                         ["shelfId"] = ["Choose an existing destination shelf."]
                     });
-                shelfLocation = string.IsNullOrEmpty(shelf.Room) ? shelf.Name : $"{shelf.Name} ({shelf.Room})";
+                shelfLocation = shelf.DisplayName;
                 changedCount = await selected.ExecuteUpdateAsync(setters => setters
                     .SetProperty(book => book.ShelfId, request.ShelfId)
                     .SetProperty(book => book.ShelfLocation, shelfLocation), ct);
@@ -82,16 +92,16 @@ public static class OwnedBookEndpoints
         {
             var normalizedTitle = title?.Trim().ToLowerInvariant();
             var normalizedIsbn = Regex.Replace(isbn ?? "", @"[\s-]", "").ToUpperInvariant();
-            return Results.Ok(await LibraryBooks(db)
+            return Results.Ok((await LibraryBooks(db)
                 .Where(book =>
                     (!string.IsNullOrEmpty(normalizedTitle) && book.EditionDetails.Book.Title.Trim().ToLower() == normalizedTitle)
                     || (normalizedIsbn != "" && book.EditionDetails.Isbn == normalizedIsbn))
                 .OrderBy(book => book.EditionDetails.Book.Title).ThenBy(book => book.Id)
-                .ToArrayAsync(ct));
+                .ToArrayAsync(ct)).Select(WithShelfLabel));
         });
         group.MapPatch("/{id:guid}/read", async (Guid id, MarkBookReadRequest request, LibraryDbContext db, CancellationToken ct) =>
         {
-            var book = await db.OwnedBooks.Include(x => x.EditionDetails).ThenInclude(x => x.Book)
+            var book = await db.OwnedBooks.Include(x => x.Shelf).Include(x => x.EditionDetails).ThenInclude(x => x.Book)
                 .SingleOrDefaultAsync(x => x.Id == id, ct);
             if (book is null) return Results.NotFound();
             if (request.Rating is { } rating && (!double.IsFinite(rating) || rating < 0 || rating > 5))
@@ -104,7 +114,7 @@ public static class OwnedBookEndpoints
             try
             {
                 await db.SaveChangesAsync(ct);
-                return Results.Ok(book);
+                return Results.Ok(WithShelfLabel(book));
             }
             catch (DbUpdateException ex)
             {
@@ -138,9 +148,11 @@ public static class OwnedBookEndpoints
             if (book is null) return Results.NotFound();
 
             // Validate before changing any tracked work, edition, or owned-copy data.
-            var errors = await ValidateAsync(request.ToEntity(), db, ct);
+            var candidate = request.ToEntity();
+            var errors = await ValidateAsync(candidate, db, ct);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             request.ApplyTo(book);
+            book.ShelfLocation = candidate.ShelfLocation;
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -173,16 +185,18 @@ public static class OwnedBookEndpoints
         group.MapGet("/{id:guid}", async (Guid id, LibraryDbContext db, CancellationToken ct) =>
         {
             var book = await LibraryBooks(db).SingleOrDefaultAsync(book => book.Id == id, ct);
-            return book is null ? Results.NotFound() : Results.Ok(book);
+            return book is null ? Results.NotFound() : Results.Ok(WithShelfLabel(book));
         });
         group.MapGet("", async (LibraryDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.OwnedBooks.AsNoTracking().OrderBy(book => book.Id)
-                .Select(book => new LibraryBookSummary(
+            Results.Ok((await db.OwnedBooks.AsNoTracking().OrderBy(book => book.Id)
+                .Select(book => new { Shelf = book.Shelf, Summary = new LibraryBookSummary(
                     book.Id, book.EditionDetails.Book.Title, book.EditionDetails.Book.Author,
                     book.EditionDetails.Book.Genres, book.IsRead, book.Rating,
                     book.ShelfId, book.ShelfLocation, book.EditionDetails.Book.AuthorGender,
                     book.IsDnf, book.WantToSell, book.BookCost, book.DateAcquired, book.DateRead, book.EditionDetails.PageCount,
-                    book.DateAdded))
-                .ToArrayAsync(ct)));
+                    book.DateAdded) })
+                .ToArrayAsync(ct)).Select(row => row.Summary with {
+                    ShelfLocation = row.Shelf?.DisplayName ?? row.Summary.ShelfLocation
+                })));
     }
 }

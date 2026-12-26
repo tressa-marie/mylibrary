@@ -59,6 +59,16 @@ Check(dateAddedBook.DateAdded == new DateOnly(2024, 2, 29) && dateAddedBook.Crea
 Check(new CreateOwnedBookRequest { Title = "Default dated book" }.ToEntity().DateAdded == DateOnly.FromDateTime(DateTime.UtcNow),
     "Missing Date Added on create must default to today.");
 Console.WriteLine("PASS: Date Added create defaults and edit preservation.");
+foreach (var (description, expected) in new (string?, string)[] {
+    (null, "Favorites"), ("   ", "Favorites"), (" Short ", "Favorites (Short)"),
+    ("Favorite novels", "Favorites (Favorite novels)"),
+    ("Favorite novels and more", "Favorites (Favorite novels…)"),
+    (string.Concat(Enumerable.Repeat("📚", 16)), $"Favorites ({string.Concat(Enumerable.Repeat("📚", 15))}…)")
+})
+    Check(new Shelf { Name = "Favorites", Room = "Study", Description = description }.DisplayName == expected,
+        "Shelf labels must use at most 15 description characters and add an ellipsis only when truncated.");
+Console.WriteLine("PASS: shelf description labels and truncation.");
+
 if (args.Contains("--validation-only")) return;
 
 var builder = WebApplication.CreateBuilder(args);

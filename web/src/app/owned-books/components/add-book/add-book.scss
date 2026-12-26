@@ -22,7 +22,7 @@
 }
 
 h2 {
-  margin-block: 0.5rem 1rem;
+  margin: 0 0 0.75rem;
 }
 
 .add-book-layout {
@@ -44,7 +44,9 @@ mat-form-field {
 
   @include mat.form-field-overrides(
     (
-      outlined-container-shape: 8px,
+      outlined-container-shape: 4px,
+      container-height: 44px,
+      container-vertical-padding: 10px,
     )
   );
 }
@@ -88,7 +90,17 @@ textarea {
 }
 
 .delete-book {
-  @include mat.button-overrides((filled-container-color: #ba1a1a, filled-label-text-color: #ffffff));
+  @include mat.button-overrides(
+    (
+      outlined-outline-color: #ba1a1a,
+      outlined-label-text-color: #ba1a1a,
+      outlined-state-layer-color: #ba1a1a,
+    )
+  );
+}
+
+.form-actions button[type='submit'] {
+  margin-inline-start: auto;
 }
 
 @media (max-width: 40rem) {
@@ -145,4 +157,10 @@ textarea {
   &[open] .advanced-arrow {
     transform: rotate(180deg);
   }
+}
+
+.book-form-column {
+  background: #FFFEFA;
+  padding: 1rem;
+  border-radius: 4px;
 }

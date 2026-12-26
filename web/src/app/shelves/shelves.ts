@@ -12,10 +12,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule, NgForm } from '@angular/forms';
 import { finalize, Subscription } from 'rxjs';
 import { Shelf, ShelfService } from './shelf.service';
+import { ShelfLabel } from './shelf-label.component';
+import { MatSelectModule } from '@angular/material/select';
+import { DialogOverlays } from '../shared/dialog-overlays';
 
 @Component({
   selector: 'app-shelves',
-  imports: [FormsModule],
+  imports: [FormsModule, MatSelectModule, ShelfLabel, DialogOverlays],
   templateUrl: './shelves.html',
   styleUrl: './shelves.scss',
 })

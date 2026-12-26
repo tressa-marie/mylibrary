@@ -58,6 +58,20 @@ body {
     'Segoe UI',
     sans-serif;
 }
+
+.shelf-picker.mat-mdc-select {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #8b9288;
+  border-radius: 0.4rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+.shelf-picker.mat-mdc-select-disabled {
+  opacity: 0.5;
+}
 a,
 button {
   -webkit-tap-highlight-color: transparent;

@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { vi } from 'vitest';
 import { Library } from './library';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 
 describe('Library', () => {
   let fixture: ComponentFixture<Library>;
@@ -28,6 +30,81 @@ describe('Library', () => {
     }
   });
   afterEach(() => http.verify());
+
+  const shelfBook = {
+    id: 'shelf-book',
+    title: 'Shelf Book',
+    genres: [],
+    isRead: false,
+    shelfId: 'study',
+    shelfLocation: 'Study',
+  };
+  const shelves = [
+    { id: 'study', name: 'Study', room: null, description: null, bookIds: ['shelf-book'] },
+    { id: 'empty', name: 'Empty shelf', room: null, description: null, bookIds: [] },
+  ];
+
+  async function openShelfEditor() {
+    const cell = element.querySelector<HTMLTableCellElement>('tbody tr td:nth-child(6)')!;
+    cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    http.expectOne('/api/shelves').flush(shelves);
+    await fixture.whenStable();
+    return TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: '.shelf-select' }),
+    );
+  }
+
+  it('moves a book to an empty shelf on double-click without navigating or clearing selection', async () => {
+    http.expectOne('/api/library/books').flush([shelfBook]);
+    await fixture.whenStable();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    element.querySelector<HTMLInputElement>('.book-selection')!.click();
+    const cell = element.querySelector<HTMLTableCellElement>('tbody tr td:nth-child(6)')!;
+    cell.click();
+    cell.click();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(element.querySelector('.shelf-select')).toBeNull();
+    const select = await openShelfEditor();
+    await select.open();
+    expect(
+      await Promise.all((await select.getOptions()).map((option) => option.getText())),
+    ).toContain('Empty shelf');
+    expect(await select.getValueText()).toBe('Study');
+    await select.clickOptions({ text: 'Empty shelf' });
+    const request = http.expectOne('/api/library/books/bulk-move');
+    expect(request.request.body).toEqual({ bookIds: ['shelf-book'], shelfId: 'empty' });
+    request.flush({ movedBookCount: 1, shelfId: 'empty', shelfLocation: 'Empty shelf' });
+    await fixture.whenStable();
+    expect(element.querySelector('.shelf-select')).toBeNull();
+    expect(cell.textContent?.trim()).toBe('Empty shelf');
+    expect(element.querySelector<HTMLInputElement>('.book-selection')!.checked).toBe(true);
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('moved to Empty shelf');
+  });
+
+  it('cancels shelf editing on Escape or blur without moving the book', async () => {
+    http.expectOne('/api/library/books').flush([shelfBook]);
+    await fixture.whenStable();
+    const select = await openShelfEditor();
+    await (await select.host()).dispatchEvent('keydown', { key: 'Escape' });
+    await fixture.whenStable();
+    expect(element.querySelector('.shelf-select')).toBeNull();
+    const reopened = await openShelfEditor();
+    element.querySelector('.shelf-select')!.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(element.querySelector('.shelf-select')).toBeNull();
+    http.expectNone('/api/library/books/bulk-move');
+  });
+
+  it('preserves the original shelf and reports failed moves', async () => {
+    http.expectOne('/api/library/books').flush([shelfBook]);
+    await fixture.whenStable();
+    const select = await openShelfEditor();
+    await select.clickOptions({ text: 'Empty shelf' });
+    http.expectOne('/api/library/books/bulk-move').flush({}, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+    expect(element.querySelector('tbody tr td:nth-child(6)')?.textContent?.trim()).toBe('Study');
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('could not be moved');
+  });
 
   it('opens the rating modal, cancels without changes, and updates the filtered table after Skip', async () => {
     const unread = {

@@ -1,13 +1,5 @@
 <div class="add-book-layout">
   <div class="book-cover-column">
-    <h2>{{ editId() ? 'Edit Book' : 'Add a Book' }}</h2>
-    <p>
-      {{
-        editId()
-          ? 'Update the details of this book in your library.'
-          : 'When you add a book to your collection, it will be listed in your library.'
-      }}
-    </p>
     @if (book.coverUrl && !coverFailed) {
       <img
         class="book-cover"
@@ -19,329 +11,339 @@
       <div class="book-cover-placeholder">No cover available</div>
     }
   </div>
-  <form #bookForm="ngForm" (ngSubmit)="addBook(bookForm)">
-    @if (loading()) {
-      <p role="status">Loading book details…</p>
-    }
-    @if (editLoadError()) {
-      <div role="alert">
-        <p>{{ editLoadError() }}</p>
-        <button mat-button type="button" (click)="loadSavedBook()">Retry book details</button>
-        <a routerLink="/">Back to library</a>
-      </div>
-    }
-    <div>
-      <mat-form-field appearance="outline">
-        <mat-label>Title</mat-label>
-        <input
-          matInput
-          id="title"
-          name="title"
-          type="text"
-          required
-          maxlength="500"
-          #titleField="ngModel"
-          [(ngModel)]="book.title"
-        />
-        @if (titleField.invalid && titleField.touched) {
-          <mat-error>Enter a book title.</mat-error>
-        }
-      </mat-form-field>
-    </div>
-    <div class="form-line-group">
-      <div class="author-field">
+  <div class="book-form-column">
+    <h2>{{ editId() ? 'Edit Book' : 'Add a Book' }}</h2>
+    <form #bookForm="ngForm" (ngSubmit)="addBook(bookForm)">
+      @if (loading()) {
+        <p role="status">Loading book details…</p>
+      }
+      @if (editLoadError()) {
+        <div role="alert">
+          <p>{{ editLoadError() }}</p>
+          <button mat-button type="button" (click)="loadSavedBook()">Retry book details</button>
+          <a routerLink="/">Back to library</a>
+        </div>
+      }
+      <div>
         <mat-form-field appearance="outline">
-          <mat-label>Author</mat-label>
+          <mat-label>Title</mat-label>
           <input
             matInput
-            id="author"
-            name="author"
+            id="title"
+            name="title"
             type="text"
+            required
             maxlength="500"
-            [(ngModel)]="book.author"
+            #titleField="ngModel"
+            [(ngModel)]="book.title"
           />
+          @if (titleField.invalid && titleField.touched) {
+            <mat-error>Enter a book title.</mat-error>
+          }
         </mat-form-field>
       </div>
+      <div class="form-line-group">
+        <div class="author-field">
+          <mat-form-field appearance="outline">
+            <mat-label>Author</mat-label>
+            <input
+              matInput
+              id="author"
+              name="author"
+              type="text"
+              maxlength="500"
+              [(ngModel)]="book.author"
+            />
+          </mat-form-field>
+        </div>
+        <div>
+          <mat-form-field appearance="outline" id="author-gender">
+            <mat-label>Author Gender</mat-label>
+            <mat-select
+              id="author-gender"
+              name="authorGender"
+              [(ngModel)]="book.authorGender"
+              panelClass="author-gender-panel"
+            >
+              <mat-option value="male">Man</mat-option>
+              <mat-option value="female">Woman</mat-option>
+              <mat-option value="">Not specified</mat-option>
+              <mat-option value="unknown">Unknown</mat-option>
+              <mat-option value="non-binary">Non-Binary</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </div>
       <div>
-        <mat-form-field appearance="outline" id="author-gender">
-          <mat-label>Author Gender</mat-label>
-          <mat-select
-            id="author-gender"
-            name="authorGender"
-            [(ngModel)]="book.authorGender"
-            panelClass="author-gender-panel"
+        <mat-form-field appearance="outline">
+          <mat-label>Date Added</mat-label>
+          <input
+            matInput
+            id="date-added"
+            name="dateAdded"
+            type="date"
+            required
+            #dateAddedField="ngModel"
+            [(ngModel)]="book.dateAdded"
+          />
+          @if (dateAddedField.invalid && dateAddedField.touched) {
+            <mat-error>Enter the date this book was added.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <div class="form-line-group reading-status-row">
+        <div class="reading-choices" role="group" aria-label="Reading status">
+          <mat-checkbox
+            id="is-read"
+            name="isRead"
+            [ngModel]="isRead && !isDnf"
+            (ngModelChange)="setRead($event)"
+            >Have you read this book?</mat-checkbox
           >
-            <mat-option value="male">Man</mat-option>
-            <mat-option value="female">Woman</mat-option>
-            <mat-option value="">Not specified</mat-option>
-            <mat-option value="unknown">Unknown</mat-option>
-            <mat-option value="non-binary">Non-Binary</mat-option>
+          <mat-checkbox id="is-dnf" name="isDnf" [ngModel]="isDnf" (ngModelChange)="setDnf($event)">
+            Did not finish
+          </mat-checkbox>
+        </div>
+        <div>
+          <mat-form-field appearance="outline">
+            <mat-label>Rating</mat-label>
+            <input
+              matInput
+              id="rating"
+              name="rating"
+              type="number"
+              min="0"
+              max="5"
+              [(ngModel)]="book.rating"
+              [disabled]="!isRead"
+            />
+          </mat-form-field>
+        </div>
+      </div>
+      <div class="form-line-group">
+        <mat-form-field appearance="outline">
+          <mat-label>Genres</mat-label>
+          <mat-select
+            id="genre"
+            name="genres"
+            multiple
+            [(ngModel)]="book.genres"
+            [compareWith]="compareGenres"
+            [disabled]="loading() || saving()"
+          >
+            <mat-select-trigger>
+              <span class="selected-genres">
+                @for (genre of book.genres; track genre) {
+                  <span class="genre-pill" [appGenreColor]="genre">{{ genre }}</span>
+                }
+              </span>
+            </mat-select-trigger>
+            @for (genre of genreOptions; track genre) {
+              <mat-option [value]="genre">
+                <span class="genre-pill" [appGenreColor]="genre">{{ genre }}</span>
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Shelf location</mat-label>
+          <mat-select
+            id="shelf-location"
+            name="shelfId"
+            [canSelectNullableOptions]="true"
+            [(ngModel)]="book.shelfId"
+            [disabled]="shelfState() !== 'ready' || saving()"
+          >
+            <mat-select-trigger>
+              @for (shelf of shelves(); track shelf.id) {
+                @if (shelf.id === book.shelfId) {
+                  <app-shelf-label [shelf]="shelf" />
+                }
+              }
+              @if (!book.shelfId) {
+                No shelf
+              }
+            </mat-select-trigger>
+            <mat-option [value]="null">No shelf</mat-option>
+            @for (shelf of shelves(); track shelf.id) {
+              <mat-option [value]="shelf.id"><app-shelf-label [shelf]="shelf" /></mat-option>
+            }
           </mat-select>
         </mat-form-field>
       </div>
-    </div>
-    <div>
-      <mat-form-field appearance="outline">
-        <mat-label>ISBN</mat-label>
-        <input matInput id="isbn" name="isbn" type="text" [(ngModel)]="book.isbn" />
-      </mat-form-field>
-    </div>
-    <div class="form-line-group reading-status-row">
-      <div class="reading-choices" role="group" aria-label="Reading status">
-        <mat-checkbox
-          id="is-read"
-          name="isRead"
-          [ngModel]="isRead && !isDnf"
-          (ngModelChange)="setRead($event)"
-          >Have you read this book?</mat-checkbox
-        >
-        <mat-checkbox id="is-dnf" name="isDnf" [ngModel]="isDnf" (ngModelChange)="setDnf($event)">
-          Did not finish
-        </mat-checkbox>
-      </div>
-      <div>
+      @switch (shelfState()) {
+        @case ('loading') {
+          <p role="status">Loading shelves…</p>
+        }
+        @case ('error') {
+          <div role="alert">
+            <p>Shelves could not be loaded. You can retry or save without a shelf.</p>
+            <button mat-button type="button" (click)="loadShelves()">Retry shelves</button>
+          </div>
+        }
+        @case ('ready') {
+          @if (!shelves().length) {
+            <p>No shelves yet. <a routerLink="/shelves">Create a shelf</a> or save without one.</p>
+          }
+        }
+      }
+      <div class="form-line-group">
         <mat-form-field appearance="outline">
-          <mat-label>Rating</mat-label>
-          <input
-            matInput
-            id="rating"
-            name="rating"
-            type="number"
-            min="0"
-            max="5"
-            [(ngModel)]="book.rating"
-            [disabled]="!isRead"
-          />
+          <mat-label>Purchase location</mat-label>
+          <select
+            matNativeControl
+            id="purchase-location"
+            name="purchaseLocationChoice"
+            [ngModel]="purchaseLocationChoice"
+            (ngModelChange)="setPurchaseLocation($event)"
+          >
+            <option value="" disabled>Select purchase location</option>
+            @for (location of purchaseLocations; track location) {
+              <option [value]="location">{{ location }}</option>
+            }
+            <option value="Other">Other</option>
+          </select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Format</mat-label>
+          <select matNativeControl id="format" name="format" [(ngModel)]="book.format">
+            <option value="" disabled>Select format</option>
+            @for (format of formats; track format) {
+              <option [value]="format">{{ format }}</option>
+            }
+          </select>
         </mat-form-field>
       </div>
-    </div>
-    <div class="form-line-group">
-      <mat-form-field appearance="outline">
-        <mat-label>Genres</mat-label>
-        <mat-select
-          id="genre"
-          name="genres"
-          multiple
-          [(ngModel)]="book.genres"
-          [compareWith]="compareGenres"
-          [disabled]="loading() || saving()"
-        >
-          <mat-select-trigger>
-            <span class="selected-genres">
-              @for (genre of book.genres; track genre) {
-                <span class="genre-pill" [appGenreColor]="genre">{{ genre }}</span>
-              }
-            </span>
-          </mat-select-trigger>
-          @for (genre of genreOptions; track genre) {
-            <mat-option [value]="genre">
-              <span class="genre-pill" [appGenreColor]="genre">{{ genre }}</span>
-            </mat-option>
+      @if (purchaseLocationChoice === 'Other') {
+        <mat-form-field appearance="outline">
+          <mat-label>Other purchase location</mat-label>
+          <input
+            matInput
+            id="custom-purchase-location"
+            name="purchaseLocation"
+            type="text"
+            required
+            pattern=".*\S.*"
+            maxlength="500"
+            #purchaseLocationField="ngModel"
+            [(ngModel)]="book.purchaseLocation"
+          />
+          @if (purchaseLocationField.invalid && purchaseLocationField.touched) {
+            <mat-error>Enter the purchase location.</mat-error>
           }
-        </mat-select>
-        <mat-hint>Select all genres that apply.</mat-hint>
-      </mat-form-field>
-      <mat-form-field appearance="outline">
-        <mat-label>Shelf location</mat-label>
-        <select
-          matNativeControl
-          id="shelf-location"
-          name="shelfId"
-          [(ngModel)]="book.shelfId"
-          [disabled]="shelfState() !== 'ready' || saving()"
-        >
-          <option [ngValue]="null">No shelf</option>
-          @for (shelf of shelves(); track shelf.id) {
-            <option [ngValue]="shelf.id">
-              {{ shelf.name }}
-            </option>
-          }
-        </select>
-      </mat-form-field>
-    </div>
-    @switch (shelfState()) {
-      @case ('loading') {
-        <p role="status">Loading shelves…</p>
+        </mat-form-field>
       }
-      @case ('error') {
+      <div class="description-field">
+        <mat-form-field appearance="outline">
+          <mat-label>Description</mat-label>
+          <textarea
+            matInput
+            id="description"
+            name="description"
+            rows="5"
+            maxlength="20000"
+            [(ngModel)]="book.description"
+          ></textarea>
+        </mat-form-field>
+      </div>
+      <details class="advanced-options">
+        <summary>
+          Advanced Options <span class="advanced-arrow" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div>
+          <mat-form-field appearance="outline">
+            <mat-label>ISBN</mat-label>
+            <input matInput id="isbn" name="isbn" type="text" [(ngModel)]="book.isbn" />
+          </mat-form-field>
+        </div>
+        <div>
+          <mat-form-field appearance="outline">
+            <mat-label>Publisher</mat-label>
+            <input
+              matInput
+              id="publisher"
+              name="publisher"
+              type="text"
+              maxlength="500"
+              [(ngModel)]="book.publisher"
+            />
+          </mat-form-field>
+        </div>
+        <div>
+          <mat-form-field appearance="outline">
+            <mat-label>Publication year</mat-label>
+            <input
+              matInput
+              id="publication-year"
+              name="publicationYear"
+              type="number"
+              min="0"
+              [(ngModel)]="book.publicationYear"
+            />
+          </mat-form-field>
+        </div>
+        <div>
+          <mat-form-field appearance="outline">
+            <mat-label>Edition</mat-label>
+            <input
+              matInput
+              id="edition"
+              name="edition"
+              type="text"
+              maxlength="500"
+              [(ngModel)]="book.edition"
+            />
+          </mat-form-field>
+        </div>
+        <div>
+          <mat-form-field appearance="outline">
+            <mat-label>Page count</mat-label>
+            <input
+              matInput
+              id="page-count"
+              name="pageCount"
+              type="number"
+              min="0"
+              [(ngModel)]="book.pageCount"
+            />
+          </mat-form-field>
+        </div>
+      </details>
+      @if (errorMessage()) {
         <div role="alert">
-          <p>Shelves could not be loaded. You can retry or save without a shelf.</p>
-          <button mat-button type="button" (click)="loadShelves()">Retry shelves</button>
+          <p>{{ errorMessage() }}</p>
+          @if (validationErrors().length) {
+            <ul>
+              @for (error of validationErrors(); track $index) {
+                <li>{{ error }}</li>
+              }
+            </ul>
+          }
         </div>
       }
-      @case ('ready') {
-        @if (!shelves().length) {
-          <p>No shelves yet. <a routerLink="/shelves">Create a shelf</a> or save without one.</p>
-        }
+      @if (successMessage()) {
+        <p role="status">{{ successMessage() }}</p>
       }
-    }
-    <div class="form-line-group">
-      <mat-form-field appearance="outline">
-        <mat-label>Purchase location</mat-label>
-        <select
-          matNativeControl
-          id="purchase-location"
-          name="purchaseLocationChoice"
-          [ngModel]="purchaseLocationChoice"
-          (ngModelChange)="setPurchaseLocation($event)"
-        >
-          <option value="" disabled>Select purchase location</option>
-          @for (location of purchaseLocations; track location) {
-            <option [value]="location">{{ location }}</option>
-          }
-          <option value="Other">Other</option>
-        </select>
-      </mat-form-field>
-      <mat-form-field appearance="outline">
-        <mat-label>Format</mat-label>
-        <select matNativeControl id="format" name="format" [(ngModel)]="book.format">
-          <option value="" disabled>Select format</option>
-          @for (format of formats; track format) {
-            <option [value]="format">{{ format }}</option>
-          }
-        </select>
-      </mat-form-field>
-    </div>
-    @if (purchaseLocationChoice === 'Other') {
-      <mat-form-field appearance="outline">
-        <mat-label>Other purchase location</mat-label>
-        <input
-          matInput
-          id="custom-purchase-location"
-          name="purchaseLocation"
-          type="text"
-          required
-          pattern=".*\S.*"
-          maxlength="500"
-          #purchaseLocationField="ngModel"
-          [(ngModel)]="book.purchaseLocation"
-        />
-        @if (purchaseLocationField.invalid && purchaseLocationField.touched) {
-          <mat-error>Enter the purchase location.</mat-error>
+      <div class="form-actions">
+        @if (editId()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="delete-book"
+            [disabled]="loading() || saving() || deleting() || !editLoaded()"
+            (click)="deleteBook()"
+          >
+            Delete Book
+          </button>
         }
-      </mat-form-field>
-    }
-    <div>
-      <mat-form-field appearance="outline">
-        <mat-label>Date Added</mat-label>
-        <input
-          matInput
-          id="date-added"
-          name="dateAdded"
-          type="date"
-          required
-          #dateAddedField="ngModel"
-          [(ngModel)]="book.dateAdded"
-        />
-        @if (dateAddedField.invalid && dateAddedField.touched) {
-          <mat-error>Enter the date this book was added.</mat-error>
-        }
-      </mat-form-field>
-    </div>
-    <div class="description-field">
-      <mat-form-field appearance="outline">
-        <mat-label>Description</mat-label>
-        <textarea
-          matInput
-          id="description"
-          name="description"
-          rows="5"
-          maxlength="20000"
-          [(ngModel)]="book.description"
-        ></textarea>
-      </mat-form-field>
-    </div>
-    <details class="advanced-options">
-      <summary>
-        Advanced Options <span class="advanced-arrow" aria-hidden="true">&#9662;</span>
-      </summary>
-      <div>
-        <mat-form-field appearance="outline">
-          <mat-label>Publisher</mat-label>
-          <input
-            matInput
-            id="publisher"
-            name="publisher"
-            type="text"
-            maxlength="500"
-            [(ngModel)]="book.publisher"
-          />
-        </mat-form-field>
-      </div>
-      <div>
-        <mat-form-field appearance="outline">
-          <mat-label>Publication year</mat-label>
-          <input
-            matInput
-            id="publication-year"
-            name="publicationYear"
-            type="number"
-            min="0"
-            [(ngModel)]="book.publicationYear"
-          />
-        </mat-form-field>
-      </div>
-      <div>
-        <mat-form-field appearance="outline">
-          <mat-label>Edition</mat-label>
-          <input
-            matInput
-            id="edition"
-            name="edition"
-            type="text"
-            maxlength="500"
-            [(ngModel)]="book.edition"
-          />
-        </mat-form-field>
-      </div>
-      <div>
-        <mat-form-field appearance="outline">
-          <mat-label>Page count</mat-label>
-          <input
-            matInput
-            id="page-count"
-            name="pageCount"
-            type="number"
-            min="0"
-            [(ngModel)]="book.pageCount"
-          />
-        </mat-form-field>
-      </div>
-    </details>
-    @if (errorMessage()) {
-      <div role="alert">
-        <p>{{ errorMessage() }}</p>
-        @if (validationErrors().length) {
-          <ul>
-            @for (error of validationErrors(); track $index) {
-              <li>{{ error }}</li>
-            }
-          </ul>
-        }
-      </div>
-    }
-    @if (successMessage()) {
-      <p role="status">{{ successMessage() }}</p>
-    }
-    <div class="form-actions">
-      <button
-        mat-flat-button
-        type="submit"
-        [disabled]="loading() || saving() || deleting() || (!!editId() && !editLoaded())"
-      >
-        {{ editId() ? (saving() ? 'Saving…' : 'Save') : saving() ? 'Adding…' : 'Add Book' }}
-      </button>
-      @if (editId()) {
         <button
           mat-flat-button
-          type="button"
-          class="delete-book"
-          [disabled]="loading() || saving() || deleting() || !editLoaded()"
-          (click)="deleteBook()"
+          type="submit"
+          [disabled]="loading() || saving() || deleting() || (!!editId() && !editLoaded())"
         >
-          Delete Book
+          {{ editId() ? (saving() ? 'Saving…' : 'Save') : saving() ? 'Adding…' : 'Add Book' }}
         </button>
-      }
-    </div>
-  </form>
+      </div>
+    </form>
+  </div>
 </div>

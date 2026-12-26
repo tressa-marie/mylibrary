@@ -12,6 +12,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, Observable, Subscription } from 'rxjs';
 import { Shelf, ShelfService } from '../../../shelves/shelf.service';
+import { ShelfLabel } from '../../../shelves/shelf-label.component';
+import { MatSelectModule } from '@angular/material/select';
+import { DialogOverlays } from '../../../shared/dialog-overlays';
 import {
   OwnedBookService,
   MoveSelectedBooksResult,
@@ -30,7 +33,7 @@ export type SelectedBooksChange =
 
 @Component({
   selector: 'app-selected-books-dialog',
-  imports: [FormsModule],
+  imports: [FormsModule, MatSelectModule, ShelfLabel, DialogOverlays],
   templateUrl: './selected-books-dialog.html',
   styleUrl: './selected-books-dialog.scss',
 })

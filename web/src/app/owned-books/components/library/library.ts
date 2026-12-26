@@ -1,10 +1,12 @@
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   ElementRef,
   HostListener,
   inject,
+  Injector,
   OnInit,
   signal,
 } from '@angular/core';
@@ -16,6 +18,10 @@ import { OwnedBookService } from '../../services/owned-book.service';
 import { GenreColor } from '../../../shared/genre-color';
 import { MarkReadDialog } from './mark-read-dialog';
 import { SelectedBooksDialog, SelectedBooksChange } from './selected-books-dialog';
+import { Shelf, ShelfService } from '../../../shelves/shelf.service';
+import { ShelfLabel } from '../../../shelves/shelf-label.component';
+import { MatSelectModule } from '@angular/material/select';
+import { finalize, Subscription } from 'rxjs';
 
 type SortField = 'title' | 'author' | 'shelfLocation' | 'rating';
 type FilterKey = 'genre' | 'read' | 'shelf';
@@ -23,12 +29,28 @@ type FilterSelections = Record<FilterKey, string[]>;
 
 @Component({
   selector: 'app-library',
-  imports: [RouterLink, FormsModule, GenreColor, MarkReadDialog, SelectedBooksDialog],
+  imports: [
+    RouterLink,
+    FormsModule,
+    GenreColor,
+    MarkReadDialog,
+    SelectedBooksDialog,
+    ShelfLabel,
+    MatSelectModule,
+  ],
   templateUrl: './library.html',
   styleUrl: './library.scss',
 })
 export class Library implements OnInit {
   private readonly service = inject(OwnedBookService);
+  private readonly shelfService = inject(ShelfService);
+  private readonly injector = inject(Injector);
+  private shelfRequest?: Subscription;
+  protected readonly editingShelfBookId = signal<string | null>(null);
+  protected readonly destinationShelves = signal<Shelf[]>([]);
+  protected readonly shelvesLoading = signal(false);
+  protected readonly shelfSaving = signal(false);
+  protected readonly shelfError = signal('');
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly books = signal<LibraryBookSummary[]>([]);
@@ -146,7 +168,7 @@ export class Library implements OnInit {
     this.readMessage.set(`${saved.title || 'Your book'} was marked as read.`);
   }
 
-  protected onSelectionCompleted(change: SelectedBooksChange) {
+  protected onSelectionCompleted(change: SelectedBooksChange, clearSelection = true) {
     const ids = new Set(change.bookIds);
     const includedAll = new Set(
       this.filters()
@@ -176,7 +198,10 @@ export class Library implements OnInit {
       }
       return next;
     });
-    this.selectedBookIds.update((selected) => new Set([...selected].filter((id) => !ids.has(id))));
+    if (clearSelection)
+      this.selectedBookIds.update(
+        (selected) => new Set([...selected].filter((id) => !ids.has(id))),
+      );
     this.pageIndex.set(Math.min(this.pageIndex(), this.pageCount() - 1));
     const count = change.action === 'delete' ? change.deletedBookCount : change.movedBookCount;
     this.readMessage.set(
@@ -186,6 +211,73 @@ export class Library implements OnInit {
           : `moved to ${change.shelfLocation}`
       }.`,
     );
+  }
+
+  protected editShelf(book: LibraryBookSummary) {
+    if (this.shelfSaving() || this.editingShelfBookId() === book.id) return;
+    this.shelfRequest?.unsubscribe();
+    this.editingShelfBookId.set(book.id);
+    this.shelfError.set('');
+    this.destinationShelves.set([]);
+    this.shelvesLoading.set(true);
+    this.shelfRequest = this.shelfService
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (shelves) => {
+          this.destinationShelves.set([...shelves].sort((a, b) => a.name.localeCompare(b.name)));
+          this.shelvesLoading.set(false);
+          if (!shelves.length) {
+            this.shelfError.set('Create a shelf before moving this book.');
+            this.cancelShelfEdit();
+            return;
+          }
+          afterNextRender(
+            () => {
+              this.element.nativeElement.querySelector<HTMLElement>('.shelf-select')?.focus();
+            },
+            { injector: this.injector },
+          );
+        },
+        error: () => {
+          this.shelvesLoading.set(false);
+          this.shelfError.set('Could not load shelves. Double-click the shelf to try again.');
+          this.cancelShelfEdit();
+        },
+      });
+  }
+
+  protected cancelShelfEdit() {
+    if (this.shelfSaving()) return;
+    this.shelfRequest?.unsubscribe();
+    this.editingShelfBookId.set(null);
+  }
+
+  protected moveToShelf(book: LibraryBookSummary, shelfId: string) {
+    if (this.shelfSaving() || this.shelvesLoading()) return;
+    if (shelfId === book.shelfId) {
+      this.cancelShelfEdit();
+      return;
+    }
+    if (!this.destinationShelves().some((shelf) => shelf.id === shelfId)) return;
+    this.shelfError.set('');
+    this.shelfSaving.set(true);
+    this.service
+      .moveSelected([book.id], shelfId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.shelfSaving.set(false)),
+      )
+      .subscribe({
+        next: (result) => {
+          this.onSelectionCompleted({ action: 'move', bookIds: [book.id], ...result }, false);
+          this.editingShelfBookId.set(null);
+        },
+        error: () => {
+          this.shelfError.set('Your book could not be moved. Double-click the shelf to try again.');
+          this.editingShelfBookId.set(null);
+        },
+      });
   }
 
   private filterValue(value: string | null | undefined) {
@@ -274,6 +366,7 @@ export class Library implements OnInit {
   @HostListener('document:keydown.escape')
   protected onEscape() {
     this.closeFilter(true);
+    this.cancelShelfEdit();
   }
 
   protected setSearchQuery(query: string) {

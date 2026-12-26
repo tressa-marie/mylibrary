@@ -156,6 +156,7 @@
 
 <dialog
   #moveDialog
+  appDialogOverlays
   id="move-shelf-dialog"
   aria-labelledby="move-shelf-title"
   aria-describedby="move-shelf-description"
@@ -177,30 +178,57 @@
   <p id="move-shelf-description">Move all books from one shelf to another.</p>
   <form #moveForm="ngForm" (ngSubmit)="moveBooks(moveForm)">
     <fieldset [disabled]="moving()">
-      <label for="move-from-shelf">From</label>
-      <select
+      <label id="move-from-shelf-label">From</label>
+      <mat-select
         id="move-from-shelf"
+        class="shelf-picker"
+        aria-labelledby="move-from-shelf-label"
+        placeholder="Select a shelf"
         name="fromShelfId"
         [(ngModel)]="moveDraft.fromShelfId"
+        [disabled]="moving()"
         required
         autofocus
       >
-        <option value="" disabled>Select a shelf</option>
+        <mat-select-trigger>
+          @for (shelf of shelves(); track shelf.id) {
+            @if (shelf.id === moveDraft.fromShelfId) {
+              <app-shelf-label [shelf]="shelf" />
+            }
+          }
+        </mat-select-trigger>
+        <mat-option value="" disabled>Select a shelf</mat-option>
         @for (shelf of shelves(); track shelf.id) {
-          <option [value]="shelf.id" [disabled]="shelf.id === moveDraft.toShelfId">
-            {{ shelf.name }}{{ shelf.room ? ' (' + shelf.room + ')' : '' }}
-          </option>
+          <mat-option [value]="shelf.id" [disabled]="shelf.id === moveDraft.toShelfId"
+            ><app-shelf-label [shelf]="shelf"
+          /></mat-option>
         }
-      </select>
-      <label for="move-to-shelf">To</label>
-      <select id="move-to-shelf" name="toShelfId" [(ngModel)]="moveDraft.toShelfId" required>
-        <option value="" disabled>Select a shelf</option>
+      </mat-select>
+      <label id="move-to-shelf-label">To</label>
+      <mat-select
+        id="move-to-shelf"
+        class="shelf-picker"
+        aria-labelledby="move-to-shelf-label"
+        placeholder="Select a shelf"
+        name="toShelfId"
+        [(ngModel)]="moveDraft.toShelfId"
+        [disabled]="moving()"
+        required
+      >
+        <mat-select-trigger>
+          @for (shelf of shelves(); track shelf.id) {
+            @if (shelf.id === moveDraft.toShelfId) {
+              <app-shelf-label [shelf]="shelf" />
+            }
+          }
+        </mat-select-trigger>
+        <mat-option value="" disabled>Select a shelf</mat-option>
         @for (shelf of shelves(); track shelf.id) {
-          <option [value]="shelf.id" [disabled]="shelf.id === moveDraft.fromShelfId">
-            {{ shelf.name }}{{ shelf.room ? ' (' + shelf.room + ')' : '' }}
-          </option>
+          <mat-option [value]="shelf.id" [disabled]="shelf.id === moveDraft.fromShelfId"
+            ><app-shelf-label [shelf]="shelf"
+          /></mat-option>
         }
-      </select>
+      </mat-select>
     </fieldset>
     @if (moveError()) {
       <p class="field-error" role="alert">{{ moveError() }}</p>

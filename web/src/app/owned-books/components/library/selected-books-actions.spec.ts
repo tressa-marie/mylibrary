@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Library } from './library';
 import { OwnedBookService } from '../../services/owned-book.service';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 
 describe('Library selected book actions', () => {
   let fixture: ComponentFixture<Library>;
@@ -27,7 +29,7 @@ describe('Library selected book actions', () => {
       description: null,
       bookIds: books.map((book) => book.id),
     },
-    { id: 'destination', name: 'Destination', room: 'Study', description: null, bookIds: [] },
+    { id: 'destination', name: 'Destination', room: 'Study', description: 'Study', bookIds: [] },
   ];
   const selectedIds = [
     'book-1',
@@ -82,10 +84,14 @@ describe('Library selected book actions', () => {
     await fixture.whenStable();
   }
   async function chooseDestination() {
-    const select = dialog().querySelector<HTMLSelectElement>('#selected-books-shelf')!;
-    select.value = 'destination';
-    select.dispatchEvent(new Event('change'));
+    const select = await shelfSelect();
+    await select.clickOptions({ text: 'Destination (Study)' });
     await fixture.whenStable();
+  }
+  function shelfSelect() {
+    return TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: '#selected-books-shelf' }),
+    );
   }
   async function openMove() {
     action('Move').click();
@@ -99,10 +105,14 @@ describe('Library selected book actions', () => {
     expect(dialog().open).toBe(true);
     expect(dialog().textContent).toContain('Move 8 selected books to a shelf.');
     expect(submit().disabled).toBe(true);
+    const select = await shelfSelect();
+    await select.open();
+    const option = document.querySelector('mat-option app-shelf-label')!;
+    expect(option.querySelector('strong')!.textContent).toBe('Destination');
+    expect(option.querySelector('span')!.textContent).toBe(' (Study)');
+    expect(dialog().contains(option)).toBe(true);
     expect(
-      Array.from(dialog().querySelector<HTMLSelectElement>('select')!.options, (option) =>
-        option.textContent?.trim(),
-      ),
+      await Promise.all((await select.getOptions()).map((option) => option.getText())),
     ).toEqual(['Select a shelf', 'Destination (Study)', 'Source']);
     await chooseDestination();
     submit().click();
@@ -222,7 +232,7 @@ describe('Library selected book actions', () => {
     expect(dialog().textContent).toContain(
       'Your selected books could not be moved. Please try again.',
     );
-    expect(dialog().querySelector<HTMLSelectElement>('select')!.value).toBe('destination');
+    expect(await (await shelfSelect()).getValueText()).toBe('Destination (Study)');
     expect(checkbox('book-1').checked).toBe(true);
     submit().click();
     http

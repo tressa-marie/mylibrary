@@ -2,6 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Shelves } from './shelves';
+import { By } from '@angular/platform-browser';
+import { MatSelect } from '@angular/material/select';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 
 describe('Shelves', () => {
   let fixture: ComponentFixture<Shelves>;
@@ -59,8 +63,10 @@ describe('Shelves', () => {
 
   const moveButton = () => element.querySelector<HTMLButtonElement>('.move-shelf')!;
   const moveDialog = () => element.querySelector<HTMLDialogElement>('#move-shelf-dialog')!;
-  const fromSelect = () => element.querySelector<HTMLSelectElement>('#move-from-shelf')!;
-  const toSelect = () => element.querySelector<HTMLSelectElement>('#move-to-shelf')!;
+  const fromSelect = () =>
+    fixture.debugElement.query(By.css('#move-from-shelf')).componentInstance as MatSelect;
+  const toSelect = () =>
+    fixture.debugElement.query(By.css('#move-to-shelf')).componentInstance as MatSelect;
   const moveSubmit = () => moveDialog().querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const otherShelf = { ...saved, id: 'shelf-2', name: 'Bedroom', room: null, bookIds: ['book-3'] };
   async function openMove() {
@@ -69,9 +75,15 @@ describe('Shelves', () => {
     moveButton().click();
     await fixture.whenStable();
   }
-  async function selectShelf(select: HTMLSelectElement, id: string) {
-    select.value = id;
-    select.dispatchEvent(new Event('change'));
+  async function selectShelf(select: MatSelect, id: string) {
+    const option = select.options.find((option) => option.value === id)!;
+    if (option.disabled) select.ngControl.control!.setValue(id);
+    else {
+      const picker = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+        MatSelectHarness.with({ selector: '#' + select.id }),
+      );
+      await picker.clickOptions({ text: option.viewValue });
+    }
     await fixture.whenStable();
   }
 
@@ -81,21 +93,13 @@ describe('Shelves', () => {
     expect(moveDialog().open).toBe(true);
     expect(moveDialog().textContent).toContain('Move all books from one shelf to another.');
     for (const select of [fromSelect(), toSelect()]) {
-      expect(Array.from(select.options, (option) => option.value)).toEqual([
-        '',
-        'shelf-2',
-        'shelf-1',
-      ]);
+      expect(select.options.map((option) => option.value)).toEqual(['', 'shelf-2', 'shelf-1']);
     }
     expect(moveSubmit().disabled).toBe(true);
     await selectShelf(fromSelect(), saved.id);
-    expect(toSelect().querySelector<HTMLOptionElement>('option[value="shelf-1"]')!.disabled).toBe(
-      true,
-    );
+    expect(toSelect().options.find((option) => option.value === 'shelf-1')!.disabled).toBe(true);
     await selectShelf(toSelect(), otherShelf.id);
-    expect(fromSelect().querySelector<HTMLOptionElement>('option[value="shelf-2"]')!.disabled).toBe(
-      true,
-    );
+    expect(fromSelect().options.find((option) => option.value === 'shelf-2')!.disabled).toBe(true);
     expect(moveSubmit().disabled).toBe(false);
     // Programmatic selection must also be rejected by the form handler.
     await selectShelf(toSelect(), saved.id);

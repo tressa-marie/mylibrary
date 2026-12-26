@@ -9,6 +9,9 @@
   @if (readMessage()) {
     <p role="status">{{ readMessage() }}</p>
   }
+  @if (shelfError()) {
+    <p role="alert">{{ shelfError() }}</p>
+  }
 
   @switch (state()) {
     @case ('loading') {
@@ -102,7 +105,13 @@
                     "
                     (click)="toggleFilter(filter.key)"
                   >
-                    <span [id]="filter.key + '-summary'">{{ filterSummary(filter.key) }}</span>
+                    <span [id]="filter.key + '-summary'">
+                      @if (filter.key === 'shelf' && appliedFilters().shelf.length === 1) {
+                        <app-shelf-label [label]="filterSummary(filter.key)" />
+                      } @else {
+                        <ng-container>{{ filterSummary(filter.key) }}</ng-container>
+                      }
+                    </span>
                     <span aria-hidden="true">&#9662;</span>
                   </button>
                   @if (openFilter() === filter.key) {
@@ -133,7 +142,11 @@
                               [checked]="draftSelection().includes(option.value)"
                               (change)="toggleSelection(option.value)"
                             />
-                            <span>{{ option.label }}</span>
+                            @if (filter.key === 'shelf') {
+                              <app-shelf-label [label]="option.label" />
+                            } @else {
+                              <span>{{ option.label }}</span>
+                            }
                           </label>
                         }
                       </fieldset>
@@ -277,7 +290,42 @@
                       <span class="muted">-</span>
                     }
                   </td>
-                  <td>{{ book.shelfLocation || '-' }}</td>
+                  <td
+                    (click)="$event.stopPropagation()"
+                    (dblclick)="editShelf(book)"
+                    (keydown.enter)="editShelf(book)"
+                    tabindex="0"
+                    title="Double-click or press Enter to change shelf"
+                  >
+                    @if (editingShelfBookId() === book.id) {
+                      <mat-select
+                        #shelfSelect
+                        class="shelf-select"
+                        [aria-label]="'Move ' + (book.title || 'untitled book') + ' to shelf'"
+                        [ngModel]="book.shelfId || ''"
+                        (selectionChange)="moveToShelf(book, $event.value)"
+                        [disabled]="shelvesLoading() || shelfSaving()"
+                        (blur)="!shelfSelect.panelOpen && cancelShelfEdit()"
+                        (closed)="cancelShelfEdit()"
+                        (keydown.enter)="$event.stopPropagation()"
+                        (keydown.escape)="cancelShelfEdit(); $event.stopPropagation()"
+                      >
+                        <mat-select-trigger
+                          ><app-shelf-label [label]="book.shelfLocation" fallback="Choose a shelf"
+                        /></mat-select-trigger>
+                        <mat-option value="" disabled>
+                          {{ shelvesLoading() ? 'Loading shelves…' : 'Choose a shelf' }}
+                        </mat-option>
+                        @for (shelf of destinationShelves(); track shelf.id) {
+                          <mat-option [value]="shelf.id"
+                            ><app-shelf-label [shelf]="shelf"
+                          /></mat-option>
+                        }
+                      </mat-select>
+                    } @else {
+                      <app-shelf-label [label]="book.shelfLocation" />
+                    }
+                  </td>
                   <td class="edit-cell">
                     <div class="row-actions">
                       <a

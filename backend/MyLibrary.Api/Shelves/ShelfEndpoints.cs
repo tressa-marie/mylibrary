@@ -49,8 +49,7 @@ public static class ShelfEndpoints
             errors["toShelfId"] = ["Choose an existing To shelf."];
         if (errors.Count > 0) return Results.ValidationProblem(errors);
 
-        var location = string.IsNullOrEmpty(destination!.Room)
-            ? destination.Name : $"{destination.Name} ({destination.Room})";
+        var location = destination!.DisplayName;
         try
         {
             // One atomic update preserves books already on the destination shelf and all other metadata.

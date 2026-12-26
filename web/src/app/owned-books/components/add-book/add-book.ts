@@ -15,6 +15,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OwnedBookService } from '../../services/owned-book.service';
 import { CreateOwnedBookRequest } from '../../models/owned-book-api';
 import { Shelf, ShelfService } from '../../../shelves/shelf.service';
+import { shelfLabel } from '../../../shelves/shelf-label';
+import { ShelfLabel } from '../../../shelves/shelf-label.component';
 import { GENRE_OPTIONS, GenreColor } from '../../../shared/genre-color';
 import { DuplicateBookDialog } from './duplicate-book-dialog';
 import { DeleteBookDialog } from './delete-book-dialog';
@@ -33,6 +35,7 @@ import { DeleteBookDialog } from './delete-book-dialog';
     MatSelectModule,
     MatDialogModule,
     GenreColor,
+    ShelfLabel,
   ],
 })
 export class AddBook implements OnInit {
@@ -284,7 +287,7 @@ export class AddBook implements OnInit {
       shelfId: this.book.shelfId,
       // Keep the existing library and details location label populated.
       shelfLocation: shelf
-        ? `${shelf.name}${shelf.room ? ` (${shelf.room})` : ''}`
+        ? shelfLabel(shelf)
         : this.book.shelfId === this.originalShelfId
           ? this.originalShelfLocation
           : null,

@@ -14,7 +14,7 @@ internal static class SelectedBooksTests
         }
         const string books = "/api/library/books";
         var source = await request(HttpMethod.Post, "/api/shelves", new { name = "Source" }, HttpStatusCode.Created);
-        var destination = await request(HttpMethod.Post, "/api/shelves", new { name = "Destination", room = "Study" }, HttpStatusCode.Created);
+        var destination = await request(HttpMethod.Post, "/api/shelves", new { name = "Destination", room = "Study", description = "Study" }, HttpStatusCode.Created);
         var sourceId = source!["id"]!.GetValue<Guid>();
         var destinationId = destination!["id"]!.GetValue<Guid>();
         var fixtures = new List<JsonNode>();

@@ -410,7 +410,8 @@ tbody tr.selected > * {
 .page-size {
   margin-right: auto;
 }
-.page-size select {
+.page-size select,
+.shelf-select {
   padding: 0.35rem 0.5rem;
   border: 1px solid #8b9288;
   border-radius: 0.4rem;

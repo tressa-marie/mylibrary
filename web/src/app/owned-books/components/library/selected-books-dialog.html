@@ -1,5 +1,6 @@
 <dialog
   #dialog
+  appDialogOverlays
   aria-labelledby="selected-books-title"
   aria-describedby="selected-books-description"
   (close)="onClosed()"
@@ -42,21 +43,29 @@
         }
         @case ('ready') {
           @if (shelves().length) {
-            <label for="selected-books-shelf">To</label>
-            <select
+            <label id="selected-books-shelf-label">To</label>
+            <mat-select
               id="selected-books-shelf"
+              class="shelf-picker"
+              aria-labelledby="selected-books-shelf-label"
+              placeholder="Select a shelf"
               name="shelfId"
               [(ngModel)]="shelfId"
               required
               [disabled]="saving()"
             >
-              <option value="" disabled>Select a shelf</option>
+              <mat-select-trigger>
+                @for (shelf of shelves(); track shelf.id) {
+                  @if (shelf.id === shelfId) {
+                    <app-shelf-label [shelf]="shelf" />
+                  }
+                }
+              </mat-select-trigger>
+              <mat-option value="" disabled>Select a shelf</mat-option>
               @for (shelf of shelves(); track shelf.id) {
-                <option [value]="shelf.id">
-                  {{ shelf.name }}{{ shelf.room ? ' (' + shelf.room + ')' : '' }}
-                </option>
+                <mat-option [value]="shelf.id"><app-shelf-label [shelf]="shelf" /></mat-option>
               }
-            </select>
+            </mat-select>
           } @else {
             <p>No shelves yet. Create a shelf before moving books.</p>
           }
