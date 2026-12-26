@@ -69,6 +69,7 @@ foreach (var (description, expected) in new (string?, string)[] {
         "Shelf labels must use at most 15 description characters and add an ellipsis only when truncated.");
 Console.WriteLine("PASS: shelf description labels and truncation.");
 
+CoverImageTests.Validate();
 if (args.Contains("--validation-only")) return;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -142,6 +143,12 @@ try
         var text = await response.Content.ReadAsStringAsync();
         Check(response.StatusCode == status, $"{method} {path}: expected {status}, got {response.StatusCode}: {text}");
         return string.IsNullOrEmpty(text) ? null : JsonNode.Parse(text);
+    }
+    if (args.Contains("--covers-only"))
+    {
+        await CoverImageTests.RunAsync(Request);
+        await app.StopAsync();
+        return;
     }
     if (args.Contains("--selection-only"))
     {
@@ -280,6 +287,7 @@ try
     await Request(HttpMethod.Delete, $"/api/library/books/{Guid.NewGuid()}", null, HttpStatusCode.NotFound);
     Console.WriteLine("PASS: book deletion, missing records, library refresh, and shared-copy metadata preservation.");
     Console.WriteLine("PASS: duplicate title/ISBN matching, full book details, read-only checks, and explicit additional-copy creation.");
+    await CoverImageTests.RunAsync(Request);
     if (args.Contains("--books-only"))
     {
         await app.StopAsync();

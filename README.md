@@ -346,7 +346,12 @@ the library genre filter matches any genre assigned to a book.
 Strings are trimmed, ISBN separators are removed, and unread books have no rating.
 Invalid input returns `400` with field errors: rating must be 0–5, year and page
 count cannot be negative, and ISBN must contain 10 or 13 valid characters. Covers
-must use `/api/books/{sourceBookId}/cover`. No Google Books key is needed to add or
+can use `/api/books/{sourceBookId}/cover` or an uploaded JPEG thumbnail stored with
+the edition. On the Add/Edit page, hover over the cover to remove or replace it.
+Uploads accept JPEG, PNG, WebP, or GIF files up to 10 MB and are center-cropped to
+320 × 480 JPEGs, displayed in a fixed 160 × 240 cover frame. Cover changes are
+persisted with Add Book/Save; the API limits uploaded thumbnails to 512 KB.
+No Google Books key is needed to add or
 list library records.
 
 Run persistence/API checks and migration preservation checks with temporary databases:

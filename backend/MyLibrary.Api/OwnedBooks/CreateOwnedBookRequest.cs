@@ -100,9 +100,10 @@ public sealed class CreateOwnedBookRequest
         if (book.PublicationYear < 0) Error("publicationYear", "Publication year cannot be negative.");
         if (book.PageCount < 0) Error("pageCount", "Page count cannot be negative.");
         if (book.BookCost < 0) Error("bookCost", "Book cost cannot be negative.");
-        // Covers are served through our existing Google Books cover endpoint.
-        if (book.CoverUrl is { } cover && (book.SourceBookId is null || cover != $"/api/books/{book.SourceBookId}/cover"))
-            Error("coverUrl", "Use the selected book's cover, or leave it blank.");
+        // Uploaded covers are cropped JPEG thumbnails stored with the edition.
+        if (book.CoverUrl is { } cover && !CoverImage.IsUploadedCover(cover)
+            && (book.SourceBookId is null || cover != $"/api/books/{book.SourceBookId}/cover"))
+            Error("coverUrl", "Use the selected book's cover, upload a JPEG cover up to 512 KB, or leave it blank.");
         return errors;
     }
 }

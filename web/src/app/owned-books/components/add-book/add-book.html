@@ -1,14 +1,56 @@
 <div class="add-book-layout">
   <div class="book-cover-column">
-    @if (book.coverUrl && !coverFailed) {
-      <img
-        class="book-cover"
-        [src]="book.coverUrl"
-        [alt]="book.title ? 'Cover of ' + book.title : 'Book cover'"
-        (error)="coverFailed = true"
-      />
-    } @else if (bookId) {
-      <div class="book-cover-placeholder">No cover available</div>
+    <input
+      #coverUpload
+      id="cover-upload"
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/gif"
+      hidden
+      (change)="uploadCover(coverUpload)"
+      [disabled]="loading() || saving() || deleting() || coverProcessing()"
+    />
+    <div
+      class="book-cover-preview"
+      role="group"
+      aria-label="Book cover"
+      [attr.aria-busy]="coverProcessing()"
+    >
+      @if (book.coverUrl && !coverFailed) {
+        <img
+          class="book-cover"
+          [src]="book.coverUrl"
+          [alt]="book.title ? 'Cover of ' + book.title : 'Book cover'"
+          (error)="coverFailed = true"
+        />
+      } @else {
+        <div class="book-cover-placeholder">No cover available</div>
+      }
+      <div class="book-cover-overlay">
+        <button
+          type="button"
+          aria-label="Remove cover"
+          title="Remove cover"
+          [disabled]="!book.coverUrl || loading() || saving() || deleting() || coverProcessing()"
+          (click)="removeCover()"
+        >
+          <img src="assets/icons/delete.svg" width="28" height="28" alt="" />
+        </button>
+        <button
+          type="button"
+          aria-label="Replace cover"
+          title="Replace cover"
+          [disabled]="loading() || saving() || deleting() || coverProcessing()"
+          (click)="coverUpload.click()"
+        >
+          <img src="assets/icons/replace_image.svg" width="28" height="28" alt="" />
+        </button>
+      </div>
+    </div>
+    @if (coverProcessing()) {
+      <p role="status">Preparing cover…</p>
+    }
+    @if (coverError()) {
+      <p class="cover-error" role="alert">{{ coverError() }}</p>
     }
   </div>
   <div class="book-form-column">
@@ -339,7 +381,13 @@
         <button
           mat-flat-button
           type="submit"
-          [disabled]="loading() || saving() || deleting() || (!!editId() && !editLoaded())"
+          [disabled]="
+            loading() ||
+            saving() ||
+            deleting() ||
+            coverProcessing() ||
+            (!!editId() && !editLoaded())
+          "
         >
           {{ editId() ? (saving() ? 'Saving…' : 'Save') : saving() ? 'Adding…' : 'Add Book' }}
         </button>

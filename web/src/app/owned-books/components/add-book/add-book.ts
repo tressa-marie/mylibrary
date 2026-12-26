@@ -20,6 +20,7 @@ import { ShelfLabel } from '../../../shelves/shelf-label.component';
 import { GENRE_OPTIONS, GenreColor } from '../../../shared/genre-color';
 import { DuplicateBookDialog } from './duplicate-book-dialog';
 import { DeleteBookDialog } from './delete-book-dialog';
+import { CoverImageService } from './cover-image';
 
 @Component({
   selector: 'app-add-book',
@@ -47,6 +48,7 @@ export class AddBook implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
+  private readonly coverImage = inject(CoverImageService);
   readonly editId = signal<string | null>(null);
   readonly editLoaded = signal(false);
   readonly editLoadError = signal('');
@@ -81,9 +83,12 @@ export class AddBook implements OnInit {
   isRead = false;
   isDnf = false;
   coverFailed = false;
+  readonly coverProcessing = signal(false);
+  readonly coverError = signal('');
   bookId: string | null = null;
 
   ngOnInit() {
+    this.destroyRef.onDestroy(() => this.coverChangeVersion++);
     this.loadShelves();
     this.editId.set(this.route.snapshot.paramMap.get('id'));
     if (this.editId()) {
@@ -109,6 +114,41 @@ export class AddBook implements OnInit {
             this.errorMessage.set('Book details could not be loaded. You can enter them manually.');
           },
         });
+    }
+  }
+
+  private coverChangeVersion = 0;
+
+  removeCover() {
+    if (this.loading() || this.saving() || this.deleting() || this.coverProcessing()) return;
+    this.coverChangeVersion++;
+    this.book.coverUrl = null;
+    this.coverFailed = false;
+    this.coverError.set('');
+  }
+
+  async uploadCover(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.loading() || this.saving() || this.deleting() || this.coverProcessing())
+      return;
+    const version = ++this.coverChangeVersion;
+    this.coverError.set('');
+    this.coverProcessing.set(true);
+    try {
+      const cover = await this.coverImage.prepare(file);
+      if (version !== this.coverChangeVersion) return;
+      this.book.coverUrl = cover;
+      this.coverFailed = false;
+    } catch (error) {
+      if (version === this.coverChangeVersion)
+        this.coverError.set(
+          error instanceof Error
+            ? error.message
+            : 'This image could not be prepared. Please try another image.',
+        );
+    } finally {
+      if (version === this.coverChangeVersion) this.coverProcessing.set(false);
     }
   }
 
@@ -191,7 +231,8 @@ export class AddBook implements OnInit {
       ariaDescribedBy: 'delete-book-explanation',
     });
     this.deleting.set(true);
-    confirmation.afterClosed()
+    confirmation
+      .afterClosed()
       .pipe(
         switchMap((confirmed) => {
           if (confirmed !== true) return EMPTY;
@@ -254,7 +295,14 @@ export class AddBook implements OnInit {
   }
 
   addBook(form: NgForm) {
-    if (this.loading() || this.saving() || this.deleting() || (this.editId() && !this.editLoaded())) return;
+    if (
+      this.loading() ||
+      this.saving() ||
+      this.deleting() ||
+      this.coverProcessing() ||
+      (this.editId() && !this.editLoaded())
+    )
+      return;
     this.successMessage.set('');
     this.errorMessage.set('');
     this.validationErrors.set([]);
