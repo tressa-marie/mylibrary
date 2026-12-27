@@ -14,6 +14,7 @@ const book = (fields: Partial<LibraryBookSummary> = {}): LibraryBookSummary => (
   id: 'test',
   title: 'Test',
   author: '',
+  coverUrl: null,
   genres: [],
   isRead: false,
   rating: null,

@@ -36,6 +36,7 @@ export type LibraryBookSummary = Pick<
   | 'id'
   | 'title'
   | 'author'
+  | 'coverUrl'
   | 'genres'
   | 'isRead'
   | 'isDnf'

@@ -21,7 +21,9 @@ import { SelectedBooksDialog, SelectedBooksChange } from './selected-books-dialo
 import { Shelf, ShelfService } from '../../../shelves/shelf.service';
 import { ShelfLabel } from '../../../shelves/shelf-label.component';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { finalize, Subscription } from 'rxjs';
+import { LibraryGrid } from './library-grid';
 
 type SortField = 'title' | 'author' | 'shelfLocation' | 'rating';
 type FilterKey = 'genre' | 'read' | 'shelf';
@@ -37,6 +39,8 @@ type FilterSelections = Record<FilterKey, string[]>;
     SelectedBooksDialog,
     ShelfLabel,
     MatSelectModule,
+    MatTooltipModule,
+    LibraryGrid,
   ],
   templateUrl: './library.html',
   styleUrl: './library.scss',
@@ -48,12 +52,14 @@ export class Library implements OnInit {
   private shelfRequest?: Subscription;
   protected readonly editingShelfBookId = signal<string | null>(null);
   protected readonly destinationShelves = signal<Shelf[]>([]);
+  protected readonly shelfDescriptions = signal(new Map<string, string>());
   protected readonly shelvesLoading = signal(false);
   protected readonly shelfSaving = signal(false);
   protected readonly shelfError = signal('');
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly books = signal<LibraryBookSummary[]>([]);
+  protected readonly view = signal<'list' | 'grid'>('list');
   protected readonly selectedBookIds = signal<ReadonlySet<string>>(new Set());
   protected readonly searchQuery = signal('');
   protected readonly activeSearch = computed(() => {
@@ -156,6 +162,19 @@ export class Library implements OnInit {
 
   ngOnInit() {
     this.loadBooks();
+    this.shelfService
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (shelves) => this.updateShelfDescriptions(shelves),
+        error: () => {},
+      });
+  }
+
+  private updateShelfDescriptions(shelves: Shelf[]) {
+    this.shelfDescriptions.set(
+      new Map(shelves.map((shelf) => [shelf.id, shelf.description?.trim() || ''])),
+    );
   }
 
   protected onBookRead(saved: SavedOwnedBook) {
@@ -225,6 +244,7 @@ export class Library implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (shelves) => {
+          this.updateShelfDescriptions(shelves);
           this.destinationShelves.set([...shelves].sort((a, b) => a.name.localeCompare(b.name)));
           this.shelvesLoading.set(false);
           if (!shelves.length) {
@@ -251,6 +271,11 @@ export class Library implements OnInit {
     if (this.shelfSaving()) return;
     this.shelfRequest?.unsubscribe();
     this.editingShelfBookId.set(null);
+  }
+
+  protected setView(view: 'list' | 'grid') {
+    this.cancelShelfEdit();
+    this.view.set(view);
   }
 
   protected moveToShelf(book: LibraryBookSummary, shelfId: string) {

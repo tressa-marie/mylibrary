@@ -1,10 +1,28 @@
 <section #libraryPage aria-labelledby="library-title" tabindex="-1">
   <header class="library-header">
-    <div>
-      <h1 id="library-title">My Library</h1>
-      <p>Your books, all in one place.</p>
+    <h1 id="library-title">My Library</h1>
+    <div class="library-view-icons" role="group" aria-label="Library view">
+      <button
+        class="view-button"
+        type="button"
+        aria-label="List view"
+        [attr.aria-pressed]="view() === 'list'"
+        title="List view"
+        (click)="setView('list')"
+      >
+        <img src="assets/icons/list.svg" width="24" height="24" alt="" />
+      </button>
+      <button
+        class="view-button"
+        type="button"
+        aria-label="Grid view"
+        [attr.aria-pressed]="view() === 'grid'"
+        title="Grid view"
+        (click)="setView('grid')"
+      >
+        <img src="assets/icons/grid_view.svg" width="24" height="24" alt="" />
+      </button>
     </div>
-    <a class="add-book" routerLink="/search">Add a book</a>
   </header>
   @if (readMessage()) {
     <p role="status">{{ readMessage() }}</p>
@@ -107,7 +125,10 @@
                   >
                     <span [id]="filter.key + '-summary'">
                       @if (filter.key === 'shelf' && appliedFilters().shelf.length === 1) {
-                        <app-shelf-label [label]="filterSummary(filter.key)" />
+                        <app-shelf-label
+                          [label]="filterSummary(filter.key)"
+                          [showDescription]="false"
+                        />
                       } @else {
                         <ng-container>{{ filterSummary(filter.key) }}</ng-container>
                       }
@@ -143,7 +164,7 @@
                               (change)="toggleSelection(option.value)"
                             />
                             @if (filter.key === 'shelf') {
-                              <app-shelf-label [label]="option.label" />
+                              <app-shelf-label [label]="option.label" [showDescription]="false" />
                             } @else {
                               <span>{{ option.label }}</span>
                             }
@@ -172,196 +193,177 @@
             {{ selectedBookIds().size === 1 ? 'book' : 'books' }} selected
           </p>
         }
-        <div
-          #libraryTable
-          class="table-container"
-          role="region"
-          aria-label="Library books"
-          tabindex="0"
-        >
-          <table>
-            <caption class="visually-hidden">
-              Books in your library. Select Title, Author, Rating, or Shelf location to sort.
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col" [attr.aria-sort]="sortField() === 'title' ? sortDirection() : null">
-                  <button class="sort-button" type="button" (click)="sortBy('title')">
-                    <span class="header-label">Title</span>
-                    @if (sortField() === 'title') {
-                      <span class="sort-arrow" aria-hidden="true">{{
-                        sortDirection() === 'ascending' ? '↑' : '↓'
-                      }}</span>
-                    }
-                  </button>
-                </th>
-                <th
-                  scope="col"
-                  [attr.aria-sort]="sortField() === 'author' ? sortDirection() : null"
-                >
-                  <button class="sort-button" type="button" (click)="sortBy('author')">
-                    <span class="header-label">Author</span>
-                    @if (sortField() === 'author') {
-                      <span class="sort-arrow" aria-hidden="true">{{
-                        sortDirection() === 'ascending' ? '↑' : '↓'
-                      }}</span>
-                    }
-                  </button>
-                </th>
-                <th scope="col">Genres</th>
-                <th scope="col">Read status</th>
-                <th
-                  scope="col"
-                  [attr.aria-sort]="sortField() === 'rating' ? sortDirection() : null"
-                >
-                  <button class="sort-button" type="button" (click)="sortBy('rating')">
-                    <span class="header-label">Rating</span>
-                    @if (sortField() === 'rating') {
-                      <span class="sort-arrow" aria-hidden="true">{{
-                        sortDirection() === 'ascending' ? '↑' : '↓'
-                      }}</span>
-                    }
-                  </button>
-                </th>
-                <th
-                  scope="col"
-                  [attr.aria-sort]="sortField() === 'shelfLocation' ? sortDirection() : null"
-                >
-                  <button class="sort-button" type="button" (click)="sortBy('shelfLocation')">
-                    <span class="header-label">Shelf location</span>
-                    @if (sortField() === 'shelfLocation') {
-                      <span class="sort-arrow" aria-hidden="true">{{
-                        sortDirection() === 'ascending' ? '↑' : '↓'
-                      }}</span>
-                    }
-                  </button>
-                </th>
-                <th class="edit-cell" scope="col">
-                  <span class="visually-hidden">Book actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (book of pagedBooks(); track book.id) {
-                <tr [class.selected]="selectedBookIds().has(book.id)" (click)="openBook(book.id)">
-                  <th class="title-cell" scope="row">
-                    <div class="book-title">
-                      <label class="book-selection-target" (click)="$event.stopPropagation()">
-                        <input
-                          #selectionCheckbox
-                          class="book-selection"
-                          type="checkbox"
-                          [attr.aria-label]="'Select ' + (book.title || 'untitled book')"
-                          [checked]="selectedBookIds().has(book.id)"
-                          (change)="setBookSelected(book.id, selectionCheckbox.checked)"
-                        />
-                      </label>
-                      <a
-                        [routerLink]="['/library/books', book.id]"
-                        (click)="$event.stopPropagation()"
-                        >{{ book.title || '-' }}</a
-                      >
-                    </div>
-                  </th>
-                  <td>{{ book.author || '-' }}</td>
-                  <td>
-                    @if (book.genres.length) {
-                      <ul class="genre-tags" aria-label="Genres">
-                        @for (genre of book.genres; track genre) {
-                          <li [appGenreColor]="genre">{{ genre }}</li>
-                        }
-                      </ul>
-                    } @else {
-                      -
-                    }
-                  </td>
-                  <td>
-                    <span
-                      class="read-status"
-                      [class.read]="book.isRead && !book.isDnf"
-                      [class.dnf]="book.isDnf"
-                      >{{ book.isDnf ? 'DNF' : book.isRead ? 'Read' : 'Unread' }}</span
-                    >
-                  </td>
-                  <td>
-                    @if (book.isRead && book.rating !== null) {
-                      {{ book.rating }}
-                    } @else {
-                      <span class="muted">-</span>
-                    }
-                  </td>
-                  <td
-                    (click)="$event.stopPropagation()"
-                    (dblclick)="editShelf(book)"
-                    (keydown.enter)="editShelf(book)"
-                    tabindex="0"
-                    title="Double-click or press Enter to change shelf"
+        @if (view() === 'list') {
+          <div
+            #libraryTable
+            class="table-container"
+            role="region"
+            aria-label="Library books"
+            tabindex="0"
+          >
+            <table>
+              <caption class="visually-hidden">
+                Books in your library. Select Title, Author, Rating, or Shelf to sort.
+              </caption>
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                    [attr.aria-sort]="sortField() === 'title' ? sortDirection() : null"
                   >
-                    @if (editingShelfBookId() === book.id) {
-                      <mat-select
-                        #shelfSelect
-                        class="shelf-select"
-                        [aria-label]="'Move ' + (book.title || 'untitled book') + ' to shelf'"
-                        [ngModel]="book.shelfId || ''"
-                        (selectionChange)="moveToShelf(book, $event.value)"
-                        [disabled]="shelvesLoading() || shelfSaving()"
-                        (blur)="!shelfSelect.panelOpen && cancelShelfEdit()"
-                        (closed)="cancelShelfEdit()"
-                        (keydown.enter)="$event.stopPropagation()"
-                        (keydown.escape)="cancelShelfEdit(); $event.stopPropagation()"
-                      >
-                        <mat-select-trigger
-                          ><app-shelf-label [label]="book.shelfLocation" fallback="Choose a shelf"
-                        /></mat-select-trigger>
-                        <mat-option value="" disabled>
-                          {{ shelvesLoading() ? 'Loading shelves…' : 'Choose a shelf' }}
-                        </mat-option>
-                        @for (shelf of destinationShelves(); track shelf.id) {
-                          <mat-option [value]="shelf.id"
-                            ><app-shelf-label [shelf]="shelf"
-                          /></mat-option>
-                        }
-                      </mat-select>
-                    } @else {
-                      <app-shelf-label [label]="book.shelfLocation" />
-                    }
-                  </td>
-                  <td class="edit-cell">
-                    <div class="row-actions">
-                      <a
-                        class="row-edit"
-                        [routerLink]="['/library/books', book.id, 'edit']"
-                        (click)="$event.stopPropagation()"
-                        [attr.aria-label]="'Edit ' + book.title"
-                        title="Edit book"
-                      >
-                        <svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                          focusable="false"
+                    <button class="sort-button" type="button" (click)="sortBy('title')">
+                      <span class="header-label">Title</span>
+                      @if (sortField() === 'title') {
+                        <span class="sort-arrow" aria-hidden="true">{{
+                          sortDirection() === 'ascending' ? '↑' : '↓'
+                        }}</span>
+                      }
+                    </button>
+                  </th>
+                  <th
+                    scope="col"
+                    [attr.aria-sort]="sortField() === 'author' ? sortDirection() : null"
+                  >
+                    <button class="sort-button" type="button" (click)="sortBy('author')">
+                      <span class="header-label">Author</span>
+                      @if (sortField() === 'author') {
+                        <span class="sort-arrow" aria-hidden="true">{{
+                          sortDirection() === 'ascending' ? '↑' : '↓'
+                        }}</span>
+                      }
+                    </button>
+                  </th>
+                  <th scope="col">Genres</th>
+                  <th scope="col">Read</th>
+                  <th
+                    scope="col"
+                    [attr.aria-sort]="sortField() === 'rating' ? sortDirection() : null"
+                  >
+                    <button class="sort-button" type="button" (click)="sortBy('rating')">
+                      <span class="header-label">Rating</span>
+                      @if (sortField() === 'rating') {
+                        <span class="sort-arrow" aria-hidden="true">{{
+                          sortDirection() === 'ascending' ? '↑' : '↓'
+                        }}</span>
+                      }
+                    </button>
+                  </th>
+                  <th
+                    scope="col"
+                    [attr.aria-sort]="sortField() === 'shelfLocation' ? sortDirection() : null"
+                  >
+                    <button class="sort-button" type="button" (click)="sortBy('shelfLocation')">
+                      <span class="header-label">Shelf</span>
+                      @if (sortField() === 'shelfLocation') {
+                        <span class="sort-arrow" aria-hidden="true">{{
+                          sortDirection() === 'ascending' ? '↑' : '↓'
+                        }}</span>
+                      }
+                    </button>
+                  </th>
+                  <th class="edit-cell" scope="col">
+                    <span class="visually-hidden">Book actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (book of pagedBooks(); track book.id) {
+                  <tr [class.selected]="selectedBookIds().has(book.id)" (click)="openBook(book.id)">
+                    <th class="title-cell" scope="row">
+                      <div class="book-title">
+                        <label class="book-selection-target" (click)="$event.stopPropagation()">
+                          <input
+                            #selectionCheckbox
+                            class="book-selection"
+                            type="checkbox"
+                            [attr.aria-label]="'Select ' + (book.title || 'untitled book')"
+                            [checked]="selectedBookIds().has(book.id)"
+                            (change)="setBookSelected(book.id, selectionCheckbox.checked)"
+                          />
+                        </label>
+                        <a
+                          [routerLink]="['/library/books', book.id]"
+                          (click)="$event.stopPropagation()"
+                          >{{ book.title || '-' }}</a
                         >
-                          <path d="m16 3 5 5-12 12-6 1 1-6L16 3Z" />
-                          <path d="m14 5 5 5" />
-                        </svg>
-                      </a>
-                      @if (!book.isRead && !book.isDnf) {
-                        <button
-                          #readButton
-                          class="row-book"
-                          type="button"
-                          (click)="
-                            $event.stopPropagation();
-                            readDialog.open(book, readButton, libraryTable)
-                          "
-                          [attr.aria-label]="'Mark ' + book.title + ' as read'"
-                          title="Mark as read"
+                      </div>
+                    </th>
+                    <td>{{ book.author || '-' }}</td>
+                    <td>
+                      @if (book.genres.length) {
+                        <ul class="genre-tags" aria-label="Genres">
+                          @for (genre of book.genres; track genre) {
+                            <li [appGenreColor]="genre">{{ genre }}</li>
+                          }
+                        </ul>
+                      } @else {
+                        -
+                      }
+                    </td>
+                    <td>
+                      <span
+                        class="read-status"
+                        [class.read]="book.isRead && !book.isDnf"
+                        [class.dnf]="book.isDnf"
+                        >{{ book.isDnf ? 'DNF' : book.isRead ? 'Read' : 'Unread' }}</span
+                      >
+                    </td>
+                    <td>
+                      @if (book.isRead && book.rating !== null) {
+                        {{ book.rating }}
+                      } @else {
+                        <span class="muted">-</span>
+                      }
+                    </td>
+                    <td
+                      (click)="$event.stopPropagation()"
+                      (dblclick)="editShelf(book)"
+                      (keydown.enter)="editShelf(book)"
+                      tabindex="0"
+                      [matTooltip]="shelfDescriptions().get(book.shelfId || '') || ''"
+                      [matTooltipDisabled]="editingShelfBookId() === book.id"
+                      aria-description="Double-click or press Enter to change shelf"
+                    >
+                      @if (editingShelfBookId() === book.id) {
+                        <mat-select
+                          #shelfSelect
+                          class="shelf-select"
+                          [aria-label]="'Move ' + (book.title || 'untitled book') + ' to shelf'"
+                          [ngModel]="book.shelfId || ''"
+                          (selectionChange)="moveToShelf(book, $event.value)"
+                          [disabled]="shelvesLoading() || shelfSaving()"
+                          (blur)="!shelfSelect.panelOpen && cancelShelfEdit()"
+                          (closed)="cancelShelfEdit()"
+                          (keydown.enter)="$event.stopPropagation()"
+                          (keydown.escape)="cancelShelfEdit(); $event.stopPropagation()"
+                        >
+                          <mat-select-trigger
+                            ><app-shelf-label
+                              [label]="book.shelfLocation"
+                              fallback="Choose a shelf"
+                              [showDescription]="false"
+                          /></mat-select-trigger>
+                          <mat-option value="" disabled>
+                            {{ shelvesLoading() ? 'Loading shelves…' : 'Choose a shelf' }}
+                          </mat-option>
+                          @for (shelf of destinationShelves(); track shelf.id) {
+                            <mat-option [value]="shelf.id"
+                              ><app-shelf-label [shelf]="shelf" [showDescription]="false"
+                            /></mat-option>
+                          }
+                        </mat-select>
+                      } @else {
+                        <app-shelf-label [label]="book.shelfLocation" [showDescription]="false" />
+                      }
+                    </td>
+                    <td class="edit-cell">
+                      <div class="row-actions">
+                        <a
+                          class="row-edit"
+                          [routerLink]="['/library/books', book.id, 'edit']"
+                          (click)="$event.stopPropagation()"
+                          [attr.aria-label]="'Edit ' + book.title"
+                          title="Edit book"
                         >
                           <svg
                             width="20"
@@ -375,19 +377,55 @@
                             aria-hidden="true"
                             focusable="false"
                           >
-                            <path
-                              d="M12 7v14M3 3h4a5 5 0 0 1 5 4 5 5 0 0 1 5-4h4v16h-4a5 5 0 0 0-5 2 5 5 0 0 0-5-2H3Z"
-                            />
+                            <path d="m16 3 5 5-12 12-6 1 1-6L16 3Z" />
+                            <path d="m14 5 5 5" />
                           </svg>
-                        </button>
-                      }
-                    </div>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+                        </a>
+                        @if (!book.isRead && !book.isDnf) {
+                          <button
+                            #readButton
+                            class="row-book"
+                            type="button"
+                            (click)="
+                              $event.stopPropagation();
+                              readDialog.open(book, readButton, libraryTable)
+                            "
+                            [attr.aria-label]="'Mark ' + book.title + ' as read'"
+                            title="Mark as read"
+                          >
+                            <svg
+                              width="20"
+                              height="20"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.8"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                              focusable="false"
+                            >
+                              <path
+                                d="M12 7v14M3 3h4a5 5 0 0 1 5 4 5 5 0 0 1 5-4h4v16h-4a5 5 0 0 0-5 2 5 5 0 0 0-5-2H3Z"
+                              />
+                            </svg>
+                          </button>
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <app-library-grid
+            [books]="pagedBooks()"
+            [selectedBookIds]="selectedBookIds()"
+            [shelfDescriptions]="shelfDescriptions()"
+            (bookSelectionChange)="setBookSelected($event.id, $event.selected)"
+          />
+        }
         @if (sortedBooks().length) {
           <nav class="pagination" aria-label="Library pagination">
             <div class="page-size">

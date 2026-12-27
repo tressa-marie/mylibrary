@@ -12,6 +12,7 @@ const book: LibraryBookSummary = {
   rating: null,
   genres: [],
   author: '',
+  coverUrl: null,
   shelfId: null,
   shelfLocation: null,
   authorGender: null,

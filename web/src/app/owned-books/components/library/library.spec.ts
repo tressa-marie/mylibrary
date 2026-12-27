@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { Library } from './library';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatSelectHarness } from '@angular/material/select/testing';
+import { MatTooltipHarness } from '@angular/material/tooltip/testing';
 
 describe('Library', () => {
   let fixture: ComponentFixture<Library>;
@@ -20,6 +21,15 @@ describe('Library', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(Library);
     fixture.detectChanges();
+    http.expectOne('/api/shelves').flush([
+      {
+        id: 'study',
+        name: 'Study',
+        room: null,
+        description: 'Reference books and favorite novels beside the desk',
+        bookIds: ['shelf-book'],
+      },
+    ]);
     element = fixture.nativeElement;
     for (const dialog of element.querySelectorAll('dialog')) {
       dialog.showModal = () => dialog.setAttribute('open', '');
@@ -43,6 +53,23 @@ describe('Library', () => {
     { id: 'study', name: 'Study', room: null, description: null, bookIds: ['shelf-book'] },
     { id: 'empty', name: 'Empty shelf', room: null, description: null, bookIds: [] },
   ];
+
+  it('shows the full shelf description in a tooltip while displaying only the shelf name', async () => {
+    http
+      .expectOne('/api/library/books')
+      .flush([{ ...shelfBook, shelfLocation: 'Study (Reference books...)' }]);
+    await fixture.whenStable();
+    const cell = element.querySelector('tbody tr td:nth-child(6)')!;
+    expect(cell.textContent?.trim()).toBe('Study');
+    const tooltip = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatTooltipHarness.with({ selector: 'tbody tr td:nth-child(6)' }),
+    );
+    await tooltip.show();
+    expect(await tooltip.getTooltipText()).toBe(
+      'Reference books and favorite novels beside the desk',
+    );
+    await tooltip.hide();
+  });
 
   async function openShelfEditor() {
     const cell = element.querySelector<HTMLTableCellElement>('tbody tr td:nth-child(6)')!;
@@ -244,6 +271,113 @@ describe('Library', () => {
       shelfLocation: 'Sea',
     },
   ];
+
+  async function switchView(view: 'List' | 'Grid') {
+    element.querySelector<HTMLButtonElement>(`.view-button[aria-label="${view} view"]`)!.click();
+    await fixture.whenStable();
+  }
+
+  function gridIds() {
+    return Array.from(element.querySelectorAll('.book-cover'), (link) =>
+      link.getAttribute('href')!.split('/').at(-1),
+    );
+  }
+
+  it('switches views while preserving the search, filters, page, and selected books', async () => {
+    http.expectOne('/api/library/books').flush(pageBooks);
+    await fixture.whenStable();
+    await chooseFilter('genre-filter', 'Fantasy');
+    await searchLibrary('Book');
+    await navigatePage('Next page');
+    const ids = rowIds();
+    element.querySelector<HTMLInputElement>('.book-selection')!.click();
+    await fixture.whenStable();
+    await switchView('Grid');
+    expect(element.querySelector('table')).toBeNull();
+    expect(gridIds()).toEqual(ids);
+    expect(element.querySelector<HTMLInputElement>('#library-search')!.value).toBe('Book');
+    expect(element.querySelector('.filters')).not.toBeNull();
+    expect(element.querySelector('[aria-label="Grid view"]')!.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(element.querySelector<HTMLInputElement>('.book-selection')!.checked).toBe(true);
+    element.querySelector<HTMLInputElement>('.book-selection')!.click();
+    await fixture.whenStable();
+    expect(element.querySelector('.selection-count')).toBeNull();
+    await switchView('List');
+    expect(rowIds()).toEqual(ids);
+    expect(element.querySelector('[aria-label="List view"]')!.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(element.querySelector<HTMLInputElement>('.book-selection')!.checked).toBe(false);
+  });
+
+  it('renders covers and Read, Rating, and Shelf values with missing and broken cover fallbacks', async () => {
+    http.expectOne('/api/library/books').flush([
+      {
+        ...shelfBook,
+        title: 'Covered book',
+        coverUrl: '/api/books/cover-test/cover',
+        isRead: true,
+        rating: 0,
+        shelfLocation: 'Study (Reference books...)',
+      },
+      {
+        ...shelfBook,
+        id: 'missing',
+        title: 'Missing cover',
+        coverUrl: null,
+        shelfLocation: null,
+        isDnf: true,
+      },
+    ]);
+    await fixture.whenStable();
+    await switchView('Grid');
+    const cards = element.querySelectorAll('.book-card');
+    const cover = cards[0].querySelector<HTMLImageElement>('.book-cover img')!;
+    expect(cover.getAttribute('src')).toBe('/api/books/cover-test/cover');
+    expect(Array.from(cards[0].querySelectorAll('dt'), (label) => label.textContent)).toEqual([
+      'Read',
+      'Rating',
+      'Shelf',
+    ]);
+    expect(
+      Array.from(cards[0].querySelectorAll('dd'), (value) => value.textContent?.trim()),
+    ).toEqual(['Read', '0', 'Study']);
+    expect(
+      Array.from(cards[1].querySelectorAll('dd'), (value) => value.textContent?.trim()),
+    ).toEqual(['DNF', '-', '-']);
+    expect(cards[1].querySelector('.cover-placeholder')!.textContent).toContain('Missing cover');
+    const tooltip = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatTooltipHarness.with({ selector: '.book-data > div[tabindex]' }),
+    );
+    await tooltip.show();
+    expect(await tooltip.getTooltipText()).toBe(
+      'Reference books and favorite novels beside the desk',
+    );
+    await tooltip.hide();
+    cover.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    expect(cards[0].querySelector('.book-cover img')).toBeNull();
+    expect(cards[0].querySelector('.cover-placeholder')!.textContent).toContain(
+      'No cover available',
+    );
+  });
+
+  it('updates grid results when searching and filtering and shares the empty-results message', async () => {
+    http.expectOne('/api/library/books').flush(searchBooks);
+    await fixture.whenStable();
+    await switchView('Grid');
+    await searchLibrary('sea');
+    expect(gridIds()).toEqual(['stories', 'starless']);
+    await chooseFilter('genre-filter', 'Fantasy');
+    expect(gridIds()).toEqual(['starless']);
+    await searchLibrary('no matching title');
+    expect(gridIds()).toEqual([]);
+    expect(element.textContent).toContain('No books match your search');
+    await searchLibrary('');
+    expect(gridIds()).toEqual(['piranesi', 'starless']);
+  });
 
   it('shows search above the filters and automatically matches title or author after three characters', async () => {
     http.expectOne('/api/library/books').flush(searchBooks);
@@ -759,7 +893,7 @@ describe('Library', () => {
   for (const [field, label] of [
     ['title', 'Title'],
     ['author', 'Author'],
-    ['shelfLocation', 'Shelf location'],
+    ['shelfLocation', 'Shelf'],
   ]) {
     it(`sorts ${label} alphabetically in both directions and marks only the active header`, () => {
       const records = [
@@ -865,7 +999,7 @@ describe('Library', () => {
       Array.from(element.querySelectorAll('thead th:not(.edit-cell)'), (th) =>
         (th.querySelector('.header-label') ?? th).textContent?.trim(),
       ),
-    ).toEqual(['Title', 'Author', 'Genres', 'Read status', 'Rating', 'Shelf location']);
+    ).toEqual(['Title', 'Author', 'Genres', 'Read', 'Rating', 'Shelf']);
     const rows = element.querySelectorAll('tbody tr');
     expect(rows.length).toBe(3);
     expect(element.querySelector('#library-title')?.textContent).toBe('My Library');
@@ -904,7 +1038,7 @@ describe('Library', () => {
     fixture.detectChanges();
     expect(element.textContent).toContain('Your library is empty');
     expect(element.querySelector('table')).toBeNull();
-    expect(element.querySelector('.add-book')?.getAttribute('href')).toBe('/search');
+    expect(element.querySelector('.add-book')).toBeNull();
     expect(element.querySelector('a[href="/search"]')).toBeTruthy();
   });
 
@@ -917,7 +1051,7 @@ describe('Library', () => {
       'Could not load your library',
     );
     expect(element.textContent).not.toContain('Your library is empty');
-    element.querySelector('button')!.click();
+    element.querySelector<HTMLButtonElement>('.message button')!.click();
     fixture.detectChanges();
     expect(element.textContent).toContain('Loading your library');
     http.expectOne('/api/library/books').flush([]);

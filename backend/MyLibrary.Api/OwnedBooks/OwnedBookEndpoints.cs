@@ -194,7 +194,7 @@ public static class OwnedBookEndpoints
                     book.EditionDetails.Book.Genres, book.IsRead, book.Rating,
                     book.ShelfId, book.ShelfLocation, book.EditionDetails.Book.AuthorGender,
                     book.IsDnf, book.WantToSell, book.BookCost, book.DateAcquired, book.DateRead, book.EditionDetails.PageCount,
-                    book.DateAdded) })
+                    book.DateAdded, book.EditionDetails.CoverUrl) })
                 .ToArrayAsync(ct)).Select(row => row.Summary with {
                     ShelfLocation = row.Shelf?.DisplayName ?? row.Summary.ShelfLocation
                 })));

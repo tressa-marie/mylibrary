@@ -1,0 +1,52 @@
+<ul class="book-grid" aria-label="Library books">
+  @for (book of books(); track book.id) {
+    <li class="book-card" [class.selected]="selectedBookIds().has(book.id)">
+      <label class="card-selection">
+        <input
+          #selectionCheckbox
+          class="book-selection"
+          type="checkbox"
+          [attr.aria-label]="'Select ' + (book.title || 'untitled book')"
+          [checked]="selectedBookIds().has(book.id)"
+          (change)="bookSelectionChange.emit({ id: book.id, selected: selectionCheckbox.checked })"
+        />
+      </label>
+      <a
+        class="book-cover"
+        [routerLink]="['/library/books', book.id]"
+        [attr.aria-label]="'View ' + (book.title || 'untitled book')"
+        [title]="book.title || 'Untitled book'"
+      >
+        @if (book.coverUrl && !failedCovers().has(book.coverUrl)) {
+          <img
+            [src]="book.coverUrl"
+            alt=""
+            width="200"
+            height="300"
+            loading="lazy"
+            (error)="coverFailed(book.coverUrl)"
+          />
+        } @else {
+          <span class="cover-placeholder">
+            <strong>{{ book.title || 'Untitled book' }}</strong>
+            <span>No cover available</span>
+          </span>
+        }
+      </a>
+      <dl class="book-data">
+        <div>
+          <dt>Read</dt>
+          <dd>{{ book.isDnf ? 'DNF' : book.isRead ? 'Read' : 'Unread' }}</dd>
+        </div>
+        <div>
+          <dt>Rating</dt>
+          <dd>{{ book.isRead && book.rating != null ? book.rating : '-' }}</dd>
+        </div>
+        <div [matTooltip]="shelfDescriptions().get(book.shelfId || '') || ''" tabindex="0">
+          <dt>Shelf</dt>
+          <dd><app-shelf-label [label]="book.shelfLocation" [showDescription]="false" /></dd>
+        </div>
+      </dl>
+    </li>
+  }
+</ul>

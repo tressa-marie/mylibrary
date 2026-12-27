@@ -36,6 +36,9 @@ internal static class CoverImageTests
         var path = $"{books}/{saved!["id"]}";
         var retrieved = await request(HttpMethod.Get, path, null, HttpStatusCode.OK);
         Check(retrieved!["coverUrl"]!.GetValue<string>() == Cover, "An uploaded cover must persist across a fresh GET.");
+        var summaries = (await request(HttpMethod.Get, books, null, HttpStatusCode.OK))!.AsArray();
+        var summary = summaries.Single(book => book!["id"]!.GetValue<Guid>() == saved["id"]!.GetValue<Guid>())!;
+        Check(summary["coverUrl"]!.GetValue<string>() == Cover, "Library grid summaries must include the saved cover.");
         await request(HttpMethod.Put, path, new { title = "Uploaded cover", coverUrl = "data:image/jpeg;base64,broken" }, HttpStatusCode.BadRequest);
         retrieved = await request(HttpMethod.Get, path, null, HttpStatusCode.OK);
         Check(retrieved!["coverUrl"]!.GetValue<string>() == Cover, "Rejected uploads must preserve the existing cover.");
